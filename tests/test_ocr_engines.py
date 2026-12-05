@@ -63,11 +63,19 @@ def test_tsv_tesseract_отсекает_мусор():
     assert tess._из_tsv("\n".join([head, *rows])) == "npm install ⏎ Прайс"
 
 
-def test_языки_tesseract(monkeypatch):
+def test_языки_tesseract(monkeypatch, capsys):
     tess = ocr.contrib_module("ocr_tesseract")
+    monkeypatch.setattr(tess, "installed", lambda binary=None: ["eng", "rus", "deu"])
     monkeypatch.setenv("FRAMEPROOF_OCR_LANG", "deu")
     assert tess.languages() == "deu"
+    monkeypatch.setenv("FRAMEPROOF_OCR_LANG", "deu+xyz")
+    assert tess.languages() == "deu"
+    assert "xyz" in capsys.readouterr().err
+    monkeypatch.setenv("FRAMEPROOF_OCR_LANG", "xyz")
+    assert tess.languages() == "rus+eng"  # ничего годного: автоматический выбор
     monkeypatch.delenv("FRAMEPROOF_OCR_LANG")
+    monkeypatch.undo()
+    tess = ocr.contrib_module("ocr_tesseract")
 
     class R:
         def __init__(self, out):
