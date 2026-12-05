@@ -71,9 +71,16 @@ _HINTS = [
 
 
 def _mcp_hints(text: str) -> str:
-    for pattern, repl in _HINTS:
-        text = pattern.sub(repl, text)
-    return text
+    # Строки результата («[0:05 / f0001] screen: ...») это улики: речь и текст с экрана
+    # могут сами содержать команду frameproof, их не трогаем. Переписываем только
+    # подсказки, то есть строки, которые не начинаются с метки.
+    out = []
+    for ln in text.split("\n"):
+        if not ln.lstrip().startswith("["):
+            for pattern, repl in _HINTS:
+                ln = pattern.sub(repl, ln)
+        out.append(ln)
+    return "\n".join(out)
 
 
 def _gui_path() -> None:

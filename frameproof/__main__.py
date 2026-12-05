@@ -412,6 +412,7 @@ def cmd_mcp(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="frameproof",
+        allow_abbrev=False,
         description=L("Дает ИИ-агенту посмотреть видео: кадр не реже раза в 15 секунд, "
                       "каждая ссылка на кадр проверяется.",
                       "Lets an AI agent watch a video: a frame at least every 15 seconds, "
@@ -576,6 +577,11 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _bad_ui_lang(value: str) -> None:
+    print(f"frameproof: error: --ui-lang: ru | en ({value!r})", file=sys.stderr)
+    raise SystemExit(2)
+
+
 def _pre_lang(argv: list[str]) -> list[str]:
     """--ui-lang читается до сборки парсера: от языка зависят тексты справки.
 
@@ -594,14 +600,14 @@ def _pre_lang(argv: list[str]) -> list[str]:
         if a == "--ui-lang" and n + 1 < len(argv):
             value = argv[n + 1]
             if value not in i18n.SUPPORTED:
-                raise SystemExit(f"--ui-lang: ru | en ({value!r})")
+                _bad_ui_lang(value)
             i18n.set_lang(value)
             n += 2
             continue
         if a.startswith("--ui-lang="):
             value = a.split("=", 1)[1]
             if value not in i18n.SUPPORTED:
-                raise SystemExit(f"--ui-lang: ru | en ({value!r})")
+                _bad_ui_lang(value)
             i18n.set_lang(value)
             n += 1
             continue

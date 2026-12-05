@@ -125,8 +125,13 @@ class Plan:
     def __init__(self, dry: bool):
         self.dry = dry
         self.lines: list[str] = []
+        self.failures = 0
 
     def say(self, line: str) -> None:
+        # Строка «✗» значит, что шаг не сделан: install вернет код 1, и
+        # `frameproof install && ...` увидит неудачу.
+        if line.lstrip().startswith("✗"):
+            self.failures += 1
         print(line)
 
 
@@ -401,9 +406,16 @@ def _dsh_with_row(text: str) -> str | None:
     if len(content) == 1 and _YAML_EMPTY.match(lines[content[0]].strip()):
         del lines[content[0]]
     else:
+        # Без PyYAML (обычная установка) проверка своя: массив с нулевого отступа,
+        # без табов. Сдвинутый целиком массив тоже валиден, но наша строка с нулевого
+        # отступа его сломала бы, поэтому такой файл не трогаем.
+        if content and lines[content[0]][:1] in (" ", "\t"):
+            return None
         for n in content:
             ln = lines[n]
-            if ln[:1] in (" ", "\t"):
+            if "\t" in ln[:len(ln) - len(ln.lstrip())]:
+                return None
+            if ln[:1] == " ":
                 continue
             if not (ln == "-" or ln.startswith("- ")):
                 return None
@@ -434,12 +446,28 @@ def _write_config(path: str, text: str) -> None:
     if existed and not os.path.exists(backup):
         shutil.copy2(path, backup)
     tmp = path + ".frameproof-tmp"
-    with open(tmp, "w", encoding="utf-8") as fh:
-        fh.write(text)
-    if existed:
-        # В этих файлах бывают ключи других серверов: права остаются прежними (0600 и т.п.).
-        shutil.copymode(path, tmp)
-    os.replace(tmp, path)
+    # Временный файл сразу 0600: в этих файлах бывают ключи других серверов.
+    if os.path.lexists(tmp):
+        os.remove(tmp)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        if existed:
+            shutil.copymode(path, tmp)  # права остаются прежними (0600 и т.п.)
+        else:
+            os.chmod(tmp, 0o666 & ~_umask())
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
+
+
+def _umask() -> int:
+    mask = os.umask(0)
+    os.umask(mask)
+    return mask
 
 
 def _drop_dsh_row(text: str) -> str | None:
@@ -455,6 +483,13 @@ def _drop_dsh_row(text: str) -> str | None:
         return None
     b, e = begins[0], ends[0]
     if lines[b].strip() != DSH_BEGIN or lines[e].strip() != DSH_END or e <= b:
+        return None
+    # Между метками должна стоять только наша строка. Если человек дописал туда свое,
+    # удалять блок нельзя: пропадут его строки.
+    def norm(block: list[str]) -> list[str]:
+        return [re.sub(r"^(\s*command:).*$", r"\1", ln).rstrip() for ln in block if ln.strip()]
+
+    if norm(lines[b:e + 1]) != norm(dsh_patch_row().splitlines()):
         return None
     return "\n".join(lines[:b] + lines[e + 1:])
 
@@ -495,17 +530,19 @@ def run_install(args: argparse.Namespace) -> int:
     failed: list[str] = []
     for host in hosts:
         plan.say(f"{HOST_NAMES[host]}:")
+        before = plan.failures
         try:
             shared_done = _install_host(host, lang=lang, force=force, plan=plan,
                                         want_mcp=want_mcp, mcp_ok=mcp_ok, shared_done=shared_done)
         except Exception as exc:  # noqa: BLE001 одна среда не должна останавливать остальные
-            failed.append(HOST_NAMES[host])
             plan.say(L(f"  ✗ ошибка: {exc}", f"  ✗ error: {exc}"))
+        if plan.failures > before:
+            failed.append(HOST_NAMES[host])
 
     plan.say("")
     if failed:
-        plan.say(L(f"Не до конца: {', '.join(failed)}. Остальное поставлено.",
-                   f"Not complete: {', '.join(failed)}. The rest is installed."))
+        plan.say(L(f"Не до конца: {', '.join(failed)}. Строки «✗» выше говорят, что сделать.",
+                   f"Not complete: {', '.join(failed)}. The \"✗\" lines above tell what to do."))
     plan.say(L("Перезапустите среду агента, чтобы она увидела навык и MCP. Потом попросите: "
                "«посмотри это видео <ссылка>».",
                "Restart the agent host so that it sees the skill and MCP. Then ask: "

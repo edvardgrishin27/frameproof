@@ -197,3 +197,17 @@ def test_подсказки_ведут_на_инструменты(index):
 
     out = _text(asyncio.run(_session(go)))
     assert "frameproof_frames (at=" in out and "--out" not in out, out
+
+
+def test_подсказки_не_трогают_речь_и_экран(index):
+    """Если в видео показана команда frameproof, строка результата остается как есть."""
+    seg = os.path.join(index, "segments.jsonl")
+    with open(seg, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"i": 1, "t0": 20.0, "t1": 25.0,
+                             "text": "type frameproof frames --at 1:00 --out x tail-survives"}) + "\n")
+
+    async def go(s):
+        return await s.call_tool("frameproof_search", {"index_folder": index, "query": "tail-survives"})
+
+    out = _text(asyncio.run(_session(go)))
+    assert "tail-survives" in out, out

@@ -189,7 +189,8 @@ def test_antigravity_странный_конфиг_не_роняет_устан�
     cfg = fake_home / ".gemini" / "config"
     cfg.mkdir(parents=True)
     (cfg / "mcp_config.json").write_text(raw, encoding="utf-8")
-    assert main(["install", "--for", "antigravity,dsh"]) == 0
+    # Отказ по одной среде виден по коду выхода, остальные среды поставлены.
+    assert main(["install", "--for", "antigravity,dsh"]) == 1
     assert (cfg / "mcp_config.json").read_text(encoding="utf-8") == raw
     assert (fake_home / ".dsh" / "cordis.patch.yml").exists(), "остальные среды поставились"
 
@@ -226,7 +227,7 @@ def test_dsh_метка_с_хвостом_не_удаляет_строки(fake_
     row = dsh_patch_row().replace(DSH_END, DSH_END + " old")
     path = _dsh(fake_home, row + "\n- id: user-after\n  config: {}\n")
     before = path.read_text(encoding="utf-8")
-    assert main(["install", "--for", "dsh", "--force"]) == 0
+    assert main(["install", "--for", "dsh", "--force"]) == 1
     assert path.read_text(encoding="utf-8") == before
 
 
@@ -288,3 +289,55 @@ def test_antigravity_агент_только_документированные_
     keys = {ln.split(":")[0] for ln in head.splitlines() if ln and not ln.startswith(" ")}
     assert keys <= {"name", "description", "tools", "mainAgent", "subagent", "model",
                     "commandExecutionPolicy", "mcpServers", "skills", "plugins"}, keys
+
+
+def test_dsh_строки_человека_внутри_меток_не_удаляем(fake_home, capsys):
+    from frameproof.install import DSH_END, dsh_patch_row
+
+    row = dsh_patch_row().replace(DSH_END, "- id: user-inside\n  config: {}\n" + DSH_END)
+    path = _dsh(fake_home, row)
+    before = path.read_text(encoding="utf-8")
+    assert main(["install", "--for", "dsh", "--force"]) == 1
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_dsh_повторная_установка_заменяет_свой_блок(fake_home, capsys):
+    path = _dsh(fake_home, "- id: user\n  config: {}\n")
+    assert main(["install", "--for", "dsh"]) == 0
+    first = path.read_text(encoding="utf-8")
+    assert main(["install", "--for", "dsh", "--force"]) == 0
+    assert path.read_text(encoding="utf-8") == first
+
+
+@pytest.mark.parametrize("raw", ["  - a: 1\n  - b: 2\n", "  - a\n- b\n", "- a:\n\t- x\n"])
+def test_dsh_без_pyyaml_странный_массив_не_трогаем(fake_home, capsys, monkeypatch, raw):
+    """Обычная установка без PyYAML: своя проверка не дает испортить файл."""
+    import builtins
+
+    real_import = builtins.__import__
+
+    def no_yaml(name, *args, **kwargs):
+        if name == "yaml":
+            raise ImportError("no yaml")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", no_yaml)
+    path = _dsh(fake_home, raw)
+    main(["install", "--for", "dsh"])
+    assert path.read_text(encoding="utf-8") == raw
+
+
+@pytest.mark.skipif(os.name == "nt", reason="права POSIX")
+def test_новый_конфиг_с_обычными_правами(fake_home, capsys):
+    import stat
+
+    main(["install", "--for", "antigravity"])
+    mode = stat.S_IMODE((fake_home / ".gemini" / "config" / "mcp_config.json").stat().st_mode)
+    assert mode == 0o666 & ~_umask_now()
+    assert not list((fake_home / ".gemini" / "config").glob("*.frameproof-tmp"))
+
+
+def _umask_now() -> int:
+    m = os.umask(0)
+    os.umask(m)
+    return m
