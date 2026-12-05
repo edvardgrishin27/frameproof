@@ -68,6 +68,9 @@ def gap_stats(times: list[float], duration: float) -> dict:
         "blind_seconds": blind,
         "blind_ratio": blind / duration if duration else 0.0,
         "biggest": (biggest[1], biggest[2]),
+        # Сами моменты кадров: по ним рисуется картинка покрытия в README,
+        # и любой может пересчитать разрывы без повторного прогона.
+        "times": [round(t, 2) for t in sorted(times)],
     }
 
 
