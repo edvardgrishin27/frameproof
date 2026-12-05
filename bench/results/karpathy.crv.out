@@ -1,0 +1,26 @@
+видео: karpathy.mp4  59:47
+
+якорей по речи («вот здесь», «смотрите»): 13
+
+инструмент / режим                                                      кадров  макс. разрыв  >30 с без кадра  время
+──────────────────────────────────────────────────────────────────────  ──────  ────────────  ───────────────  ─────
+claude-video balanced (по умолчанию)                                    19      8:54          97 %             89 с 
+claude-video efficient                                                  50      3:56          97 %             93 с 
+claude-video token-burner                                               19      8:54          97 %             83 с 
+claude-video efficient без потолка и дедупа (--max-frames, --no-dedup)  107523  0:00          0 %              60 с 
+claude-real-video (по умолчанию)                                        600     0:46          9 %              633 с
+claude-real-video --text-anchors                                        600     0:48          6 %              652 с
+claude-real-video --adaptive                                            600     0:58          12 %             730 с
+frameproof                                                              287     0:14          0 %              73 с 
+
+frameproof: детекция 40.6 с + извлечение 287 кадров = 73 с (like-for-like: их время тоже с извлечением)
+  переходов 87, якоря по речи 7, страховки 193, покрытие полное: True
+claude-video balanced (по умолчанию): движок «scene», кандидатов 19, крупнейшая дыра 16:37 → 25:32
+claude-video efficient: движок «keyframe», кандидатов 107523, крупнейшая дыра 40:47 → 44:44
+claude-video token-burner: движок «scene», кандидатов 19, крупнейшая дыра 16:37 → 25:32
+claude-video efficient без потолка и дедупа (--max-frames, --no-dedup): движок «keyframe», кандидатов 107523, крупнейшая дыра 59:47 → 59:47
+claude-real-video (по умолчанию): движок «scene + fps-floor 1.0 + dedup + cap», кандидатов None, крупнейшая дыра 18:45 → 19:31
+claude-real-video --text-anchors: движок «crv --text-anchors», кандидатов None, крупнейшая дыра 58:00 → 58:48
+claude-real-video --adaptive: движок «crv --adaptive», кандидатов None, крупнейшая дыра 48:43 → 49:41
+
+JSON: ../karpathy.json

@@ -78,7 +78,7 @@ def cmd_search(args: argparse.Namespace) -> int:
         # Выдача идёт по времени: обрезанный хвост — это поздние моменты ролика.
         # Без этой строки агент решал, что тема звучит только в начале.
         print(f"показано {len(hits)} из {total} "
-              f"{plural(total, 'совпадения', 'совпадений', 'совпадений')} — первые по времени. "
+              f"{plural(total, 'совпадения', 'совпадений', 'совпадений')}, первые по времени. "
               f"Остальные: --limit {total}. Ни одной картинки не загружено.")
     else:
         print(f"{len(hits)} {plural(len(hits), 'совпадение', 'совпадения', 'совпадений')}. "
@@ -284,10 +284,10 @@ def cmd_report(args: argparse.Namespace) -> int:
     print(f"КАДРЫ: {f['count']}  (переходы {f['caught_changes']}, страховка {f['safety_fills']})")
     print(f"  {f['est_tokens_per_frame']} токенов на кадр")
     if cov["complete"]:
-        print(f"ПОКРЫТИЕ: 100 % — максимальный разрыв {cov['actual_max_gap_sec']} с "
-              f"при цели {cov['max_gap_target_sec']:.0f} с")
+        print(f"ПОКРЫТИЕ: полное, самый длинный участок без кадра {cov['actual_max_gap_sec']:.1f} с "
+              f"(правило: не длиннее {cov['max_gap_target_sec']:.0f} с)")
     else:
-        print(f"ПОКРЫТИЕ: {cov['ratio'] * 100:.0f} % — участки без кадров:")
+        print(f"ПОКРЫТИЕ: {cov['ratio'] * 100:.0f} % времени, участки без кадра:")
         for g in cov["gaps"]:
             print(f"    {g['tc']}   НЕ утверждай, что было на экране здесь")
     t = idx["transcript"]
@@ -414,7 +414,7 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("target", help="ссылка или путь к файлу")
     i.add_argument("--out", help="папка индекса")
     i.add_argument("--max-gap", type=float, default=15.0,
-                   help="гарантия: без кадра не дольше N секунд (по умолчанию 15)")
+                   help="участок без кадра не длиннее N секунд (по умолчанию 15)")
     i.add_argument("--max-frames", type=int, default=0,
                    help="потолок кадров (0 = считать от длительности)")
     i.add_argument("--fast", action="store_true",

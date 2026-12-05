@@ -1,0 +1,26 @@
+видео: goldie.mp4  8:51
+
+якорей по речи («вот здесь», «смотрите»): 1
+
+инструмент / режим                                                      кадров  макс. разрыв  >30 с без кадра  время
+──────────────────────────────────────────────────────────────────────  ──────  ────────────  ───────────────  ─────
+claude-video balanced (по умолчанию)                                    100     2:28          53 %             30 с 
+claude-video efficient                                                  50      0:20          0 %              0 с  
+claude-video token-burner                                               120     1:47          44 %             30 с 
+claude-video efficient без потолка и дедупа (--max-frames, --no-dedup)  146     0:07          0 %              0 с  
+claude-real-video (по умолчанию)                                        422     0:09          0 %              169 с
+claude-real-video --text-anchors                                        478     0:09          0 %              184 с
+claude-real-video --adaptive                                            600     0:12          0 %              223 с
+frameproof                                                              53      0:14          0 %              28 с 
+
+frameproof: детекция 19.7 с + извлечение 53 кадров = 28 с (like-for-like: их время тоже с извлечением)
+  переходов 46, страховки 7, покрытие полное: True
+claude-video balanced (по умолчанию): движок «scene», кандидатов 124, крупнейшая дыра 4:04 → 6:33
+claude-video efficient: движок «keyframe», кандидатов 146, крупнейшая дыра 4:36 → 4:56
+claude-video token-burner: движок «scene», кандидатов 124, крупнейшая дыра 4:04 → 5:52
+claude-video efficient без потолка и дедупа (--max-frames, --no-dedup): движок «keyframe», кандидатов 146, крупнейшая дыра 7:27 → 7:34
+claude-real-video (по умолчанию): движок «scene + fps-floor 1.0 + dedup + cap», кандидатов None, крупнейшая дыра 4:34 → 4:43
+claude-real-video --text-anchors: движок «crv --text-anchors», кандидатов None, крупнейшая дыра 4:34 → 4:43
+claude-real-video --adaptive: движок «crv --adaptive», кандидатов None, крупнейшая дыра 4:34 → 4:46
+
+JSON: ../goldie.json

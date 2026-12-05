@@ -1,0 +1,26 @@
+видео: hermes.mp4  38:32
+
+якорей по речи («вот здесь», «смотрите»): 11
+
+инструмент / режим                                                      кадров  макс. разрыв  >30 с без кадра  время
+──────────────────────────────────────────────────────────────────────  ──────  ────────────  ───────────────  ─────
+claude-video balanced (по умолчанию)                                    19      20:51         96 %             50 с 
+claude-video efficient                                                  50      5:56          86 %             1 с  
+claude-video token-burner                                               19      20:51         96 %             50 с 
+claude-video efficient без потолка и дедупа (--max-frames, --no-dedup)  469     0:07          0 %              1 с  
+claude-real-video (по умолчанию)                                        311     2:23          55 %             318 с
+claude-real-video --text-anchors                                        346     1:39          58 %             321 с
+claude-real-video --adaptive                                            457     1:54          58 %             365 с
+frameproof                                                              231     0:14          0 %              46 с 
+
+frameproof: детекция 28.3 с + извлечение 231 кадров = 46 с (like-for-like: их время тоже с извлечением)
+  переходов 110, якоря по речи 10, страховки 111, покрытие полное: True
+claude-video balanced (по умолчанию): движок «scene», кандидатов 19, крупнейшая дыра 2:37 → 23:29
+claude-video efficient: движок «keyframe», кандидатов 469, крупнейшая дыра 23:32 → 29:28
+claude-video token-burner: движок «scene», кандидатов 19, крупнейшая дыра 2:37 → 23:29
+claude-video efficient без потолка и дедупа (--max-frames, --no-dedup): движок «keyframe», кандидатов 469, крупнейшая дыра 1:51 → 1:58
+claude-real-video (по умолчанию): движок «scene + fps-floor 1.0 + dedup + cap», кандидатов None, крупнейшая дыра 33:02 → 35:25
+claude-real-video --text-anchors: движок «crv --text-anchors», кандидатов None, крупнейшая дыра 15:05 → 16:44
+claude-real-video --adaptive: движок «crv --adaptive», кандидатов None, крупнейшая дыра 15:36 → 17:30
+
+JSON: ../hermes.json

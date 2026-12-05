@@ -58,6 +58,10 @@ def test_значок_версии_в_readme_совпадает_с_пакето�
 
     for name in ("README.md", "README.en.md"):
         with open(os.path.join(ROOT, name), encoding="utf-8") as fh:
-            m = re.search(r"badge/version-([\d.]+)-", fh.read())
+            text = fh.read()
+        # С 0.8.1 значок берет версию с PyPI сам и разъехаться не может.
+        if "img.shields.io/pypi/v/frameproof" in text:
+            continue
+        m = re.search(r"badge/version-([\d.]+)-", text)
         assert m, f"в {name} нет значка версии"
         assert m.group(1) == __version__, f"{name}: значок {m.group(1)}, пакет {__version__}"

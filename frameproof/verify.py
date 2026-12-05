@@ -170,6 +170,8 @@ def _claim_text(line: str) -> str:
     text = _TAG_FRAME.sub("", line)
     text = _TAG_TIME.sub("", text)
     text = re.sub(r"^\s*[-*+>]\s*|^\s*\d+[.)]\s*|^#+\s*", "", text)
+    # Метка стояла перед точкой или запятой: после ее удаления остался бы « .».
+    text = re.sub(r"\s+([.,;:!?])", r"\1", text)
     return text.strip(" \t—–-·:")
 
 
@@ -305,7 +307,7 @@ def audit(answer: str, index_dir: str) -> list[Claim]:
         if c.frame_id and frame is None:
             c.findings.append(Finding(
                 "FRAME_NOT_FOUND", FAIL,
-                f"кадра {c.frame_id} в индексе нет — ссылка выдумана",
+                f"кадра {c.frame_id} в индексе нет: ссылка выдумана",
             ))
 
         if frame is not None and not bad_tc and abs(frame["t"] - c.t) > TIME_TOLERANCE:
@@ -333,11 +335,11 @@ def audit(answer: str, index_dir: str) -> list[Claim]:
             ))
 
         if frame is not None and c.frame_id not in served:
-            детали = (f"кадр {c.frame_id} видели только миниатюрой в обзорном листе — "
-                      f"для утверждения его надо открыть в упор"
+            детали = (f"кадр {c.frame_id} выдавался только миниатюрой в обзорном листе: "
+                      f"для утверждения его надо открыть целиком"
                       if c.frame_id in thumbs else
-                      f"кадр {c.frame_id} существует, но команда frames его ни разу не "
-                      f"выдавала — похоже, утверждение сделано не глядя")
+                      f"кадр {c.frame_id} есть в индексе, но команда frames его не выдавала: "
+                      f"проверь, видела ли модель этот кадр")
             c.findings.append(Finding("NEVER_OPENED", WARN, детали))
 
         # Время не прочитано — сверять цитату с речью «рядом» не с чем.
@@ -427,9 +429,9 @@ def render(claims: list[Claim], *, index_dir: str = "") -> str:
         f"утверждений: {len(claims)}   провалов: {fails}   вопросов: {warns}",
     ]
     if fails:
-        lines.append("Провалы — это сломанная ссылка, а не спорное мнение. Их надо чинить.")
+        lines.append("Провалы: ссылка сломана, это не спорное мнение. Их надо чинить.")
     if warns:
-        lines.append("Вопросы — повод посмотреть кадр глазами, а не приговор.")
+        lines.append("Вопросы: повод посмотреть кадр глазами, это не приговор.")
     untagged = sum(1 for c in claims if c.untagged)
     if untagged:
         lines.append(

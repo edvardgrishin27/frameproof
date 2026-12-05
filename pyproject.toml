@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "frameproof"
-version = "0.8.0"
-description = "Your agent watches video with no blind spots and proves with a timecode what it actually saw"
+version = "0.8.1"
+description = "Lets your AI agent watch a video with a frame at least every 15 seconds by default, and check each frame reference in its answer. Offline, no API keys."
 readme = "README.en.md"
 requires-python = ">=3.10"
 license = "MIT"
 authors = [{ name = "Edvard Grishin" }]
-keywords = ["video", "claude-code", "agent", "transcript", "keyframes", "ffmpeg", "whisper"]
+keywords = ["video", "claude-code", "ai-agents", "agent-skills", "video-analysis", "screencast", "keyframes", "transcript", "ocr", "offline", "verification", "ffmpeg"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Environment :: Console",

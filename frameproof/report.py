@@ -33,7 +33,7 @@ def coverage_lines(sel: Selection, *, frame_w: int = 0, frame_h: int = 0) -> lis
 
     if not sel.gaps:
         lines.append(
-            f"покрытие: 100 % — ни одного промежутка длиннее {sel.max_gap_target:.0f} с. "
+            f"покрытие: полное, нет участка без кадра длиннее {sel.max_gap_target:.0f} с. "
             f"Максимальный разрыв {sel.actual_max_gap:.1f} с."
         )
     else:
@@ -60,13 +60,13 @@ def coverage_lines(sel: Selection, *, frame_w: int = 0, frame_h: int = 0) -> lis
     if sel.dropped_budget:
         lines.append(
             f"прорежено бюджетом: {sel.dropped_budget} "
-            f"(самые избыточные, гарантия покрытия сохранена)"
+            f"(самые избыточные, правило покрытия соблюдено)"
         )
 
     if sel.cap_exceeded:
         lines.append(
             f"потолок кадров {sel.cap} не выдержан: чтобы закрыть таймлайн без разрывов, "
-            f"нужно {len(sel.picks)}. Ужиматься дальше значило бы ослепнуть."
+            f"нужно {len(sel.picks)}. Меньше кадров дало бы участки без кадра."
         )
 
     if frame_w and frame_h:

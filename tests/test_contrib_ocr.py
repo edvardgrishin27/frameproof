@@ -45,7 +45,8 @@ def test_tesseract_без_бинаря_говорит_понятно():
 
 def test_readme_ссылается_только_на_существующие_файлы():
     """Сторож на будущее: любая упомянутая в README команда должна быть исполнима."""
-    t = io.open(os.path.join(КОРЕНЬ, "README.md"), encoding="utf-8").read()
+    t = "".join(io.open(os.path.join(КОРЕНЬ, *имя), encoding="utf-8").read()
+                for имя in (("README.md",), ("docs", "reference.ru.md"), ("docs", "reference.en.md")))
     for m in re.finditer(r'--ocr-command\s+"[^"]*?([\w/\\.-]+\.py)"', t):
         путь = m.group(1)
         полный = os.path.join(КОРЕНЬ, путь)
@@ -73,5 +74,6 @@ def test_скрипты_едут_в_пакет():
 
 
 def test_путь_в_readme_ведёт_внутрь_пакета():
-    t = io.open(os.path.join(КОРЕНЬ, "README.md"), encoding="utf-8").read()
+    # С 0.8.1 подробности установки OCR живут в справочнике, README ссылается на него.
+    t = io.open(os.path.join(КОРЕНЬ, "docs", "reference.ru.md"), encoding="utf-8").read()
     assert "frameproof/contrib/" in t, "README указывает путь, которого нет после установки"
