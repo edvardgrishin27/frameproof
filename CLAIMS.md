@@ -424,8 +424,10 @@ Cookies проверены на Safari и Chrome — сессия подхват
 
 Живые прогоны 05.12.2026 на macOS (M5 Pro), ролик 8:51:
 
-- **Claude Code 2.1.327** (`claude -p` с временным `--mcp-config`): открыл кадр через
-  `frameproof_frames` картинкой, назвал заставку верно, `verify` без провалов.
+- **Claude Code 2.1.327**: `frameproof install --for claude` выполнил
+  `claude mcp add --scope user`, `claude mcp get` показал статус Connected. В `claude -p`
+  с этим сервером агент открыл кадр через `frameproof_frames` картинкой, назвал заставку
+  верно, `verify` без провалов.
 - **Antigravity CLI 1.5.25** (`agy -p`): через MCP построил индекс локального файла,
   искал, открыл кадры картинками, `verify` без провалов. Проверяющий открыл кадры через
   `read_file`: верное утверждение подтвердил, ложное («таблица тарифов» на заставке)

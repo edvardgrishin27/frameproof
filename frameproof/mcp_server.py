@@ -237,10 +237,17 @@ def frameproof_verify(index_folder: str, answer: str, plan: bool = False, limit:
             fh.write(answer)
         path = tmp
     try:
-        return _run(cmd_verify, out=out_dir, answer=path, json=False, plan=plan, limit=limit)[1]
+        text = _run(cmd_verify, out=out_dir, answer=path, json=False, plan=plan, limit=limit)[1]
     finally:
         if tmp:
             os.unlink(tmp)
+    # Отчет CLI советует команду терминала; агенту в MCP нужен этот же инструмент.
+    hint = L("Слепой второй взгляд:  ", "Blind second look:  ")
+    return "\n".join(
+        hint + L("frameproof_verify с plan=true и тем же ответом",
+                 "frameproof_verify with plan=true and the same answer")
+        if ln.startswith(hint) else ln
+        for ln in text.splitlines())
 
 
 def main() -> int:

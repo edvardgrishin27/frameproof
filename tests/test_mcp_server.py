@@ -89,6 +89,44 @@ def test_поиск_кадр_картинкой_и_проверка(index):
     # Кадр выдан через MCP, значит записан в журнал: verify не ругается NEVER_OPENED.
     out = _text(verify)
     assert "✓ [0:10 / f0000]" in out and "NEVER_OPENED" not in out
+    assert "plan=true" in out and "--plan" not in out, out
+
+
+def test_проверка_ответа_из_файла(index, tmp_path):
+    answer = tmp_path / "answer.md"
+    answer.write_text("Index: idx_00000000\n- Pricing table [0:10 / f0009].\n", encoding="utf-8")
+
+    async def go(s):
+        return await s.call_tool("frameproof_verify", {"index_folder": index, "answer": str(answer)})
+
+    out = _text(asyncio.run(_session(go)))
+    assert "f0009" in out and "✓ [0:10 / f0009]" not in out, out
+
+
+def test_индекс_через_mcp_и_статус(tmp_path):
+    """Сквозной путь: frameproof_index запускает CLI, frameproof_status видит итог."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("нет ffmpeg")
+    video = tmp_path / "clip.mp4"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i",
+                    "testsrc=duration=4:size=320x240:rate=10", str(video)], check=True)
+    out = tmp_path / "idx"
+
+    async def go(s):
+        first = await s.call_tool("frameproof_index", {
+            "target": str(video), "ocr": False, "out": str(out), "wait_seconds": 120})
+        bad = await s.call_tool("frameproof_index", {"target": str(tmp_path / "nope.mp4")})
+        status = await s.call_tool("frameproof_status", {"index_folder": str(out)})
+        return first, bad, status
+
+    first, bad, status = asyncio.run(_session(go))
+    assert "file not found" in _text(bad)
+    assert not (tmp_path / "nope").exists()
+    assert "the index is ready" in _text(status), _text(first) + "\n---\n" + _text(status)
+    assert (out / "index.json").exists()
 
 
 def test_индекс_папки_без_индекса(tmp_path):

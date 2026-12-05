@@ -337,7 +337,9 @@ Dock use the language from the system settings). `--lang` of `index` is the spee
 transcription language, not the UI language. The skill is installed in the same language.
 
 **Live tests on 2026-12-05:**
-- Claude Code 2.1.327: opened a frame as an image through MCP; the answer passed `verify`.
+- Claude Code 2.1.327: `frameproof install --for claude` ran `claude mcp add --scope user`;
+  the server status was Connected. Through it, the agent opened a frame as an image; the
+  answer passed `verify`.
 - Antigravity CLI 1.5.25: through MCP, built the index of a local file, searched, opened
   frames as images, `verify` with no failures. The `frameproof-adversary` reviewer opened the
   frames with `read_file`, confirmed the correct claim and refuted the false one.
