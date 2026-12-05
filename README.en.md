@@ -89,7 +89,8 @@ In claude-video, you can manually set the `efficient` mode with a large `--max-f
 `--no-dedup`. On all three videos, this gives shorter gaps than FrameProof. But you must know
 these three settings, and on the talk it gave 107,523 frames.
 
-For the full benchmark, the versions and the commands to repeat it, see
+We measured version 0.8.0. Frame selection is the same in 0.8.1. For the full benchmark, the
+versions and the commands to repeat it, see
 [bench/RESULTS.md](https://github.com/edvardgrishin27/frameproof/blob/v0.8.1/bench/RESULTS.md).
 
 ## How it works
@@ -110,7 +111,7 @@ README at the commit we checked.
 
 | | FrameProof 0.8.1 | claude-video 0.3.2 | claude-real-video 0.10.8 |
 |---|---|---|---|
-| How it selects frames by default | at each change on the screen, and at least every 15 s | at scene changes, up to 100 frames [doc](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md#detail-and-focus) | at scene changes, without duplicates [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
+| How it selects frames by default | at each clear change on the screen, and at least every 15 s | at scene changes, up to 100 frames [doc](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md#detail-and-focus) | at scene changes, without duplicates [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
 | Longest stretch with no frame, 38:32 screencast | 🔬 0:14 | 🔬 20:51 | 🔬 2:23 |
 | Checks the frame references in the answer | yes, `verify`, 11 codes | no | no |
 | Screen text (OCR) | yes, built in on macOS | no, the docs suggest a higher resolution [doc](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md) | not in the free version, yes in the paid one [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
