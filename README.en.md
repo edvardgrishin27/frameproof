@@ -1,6 +1,6 @@
-[🇷🇺 Русский](https://github.com/edvardgrishin27/frameproof/blob/v0.8.1/README.md) · 🇬🇧 English
+[🇷🇺 Русский](https://github.com/edvardgrishin27/frameproof/blob/46a61b3/README.md) · 🇬🇧 English
 
-![FrameProof: on a 38:32 screencast, claude-video in its default mode has 20:51 with no frame, FrameProof has at most 0:14](https://raw.githubusercontent.com/edvardgrishin27/frameproof/v0.8.1/docs/og.en.png)
+![FrameProof: on a 38:32 screencast, claude-video in its default mode has 20:51 with no frame, FrameProof has at most 0:14](https://raw.githubusercontent.com/edvardgrishin27/frameproof/46a61b3/docs/og.en.png)
 
 # FrameProof
 
@@ -11,7 +11,7 @@ every 15 seconds, and you can check each frame reference in its answer with one 
 [![tests](https://github.com/edvardgrishin27/frameproof/actions/workflows/ci.yml/badge.svg)](https://github.com/edvardgrishin27/frameproof/actions/workflows/ci.yml)
 [![python](https://img.shields.io/badge/python-3.10%2B-3776ab)](#install)
 [![API keys](https://img.shields.io/badge/API%20keys-none-555555)](#limits)
-[![license](https://img.shields.io/badge/license-MIT-97ca00)](https://github.com/edvardgrishin27/frameproof/blob/v0.8.1/LICENSE)
+[![license](https://img.shields.io/badge/license-MIT-97ca00)](https://github.com/edvardgrishin27/frameproof/blob/46a61b3/LICENSE)
 
 YouTube · Loom · Kinescope · Zoom recording · local mp4 · works in Claude Code
 
@@ -72,7 +72,7 @@ We tested three tools on three videos on 5 December 2026. A gap means that no fr
 taken in that time. If the screen did not change, the agent lost nothing. If the screen
 changed, the agent does not see the change. The benchmark does not show which case occurred.
 
-![Frame coverage on three videos: FrameProof, claude-video and claude-real-video](https://raw.githubusercontent.com/edvardgrishin27/frameproof/v0.8.1/docs/coverage.en.png)
+![Frame coverage on three videos: FrameProof, claude-video and claude-real-video](https://raw.githubusercontent.com/edvardgrishin27/frameproof/46a61b3/docs/coverage.en.png)
 
 | Video | claude-video 0.3.2 | claude-real-video 0.10.8 | FrameProof 0.8.0 |
 |---|---|---|---|
@@ -91,11 +91,11 @@ these three settings, and on the talk it gave 107,523 frames.
 
 We measured version 0.8.0. Frame selection is the same in 0.8.1. For the full benchmark, the
 versions and the commands to repeat it, see
-[bench/RESULTS.md](https://github.com/edvardgrishin27/frameproof/blob/v0.8.1/bench/RESULTS.md).
+[bench/RESULTS.md](https://github.com/edvardgrishin27/frameproof/blob/46a61b3/bench/RESULTS.md).
 
 ## How it works
 
-![How FrameProof works: video, index, search, frame, check](https://raw.githubusercontent.com/edvardgrishin27/frameproof/v0.8.1/docs/how.en.png)
+![How FrameProof works: video, index, search, frame, check](https://raw.githubusercontent.com/edvardgrishin27/frameproof/46a61b3/docs/how.en.png)
 
 1. **Index.** `frameproof index` takes frames and gets the subtitles or makes a local
    transcript. It can also read the text on the screen (OCR). It sends no images to the agent.
@@ -128,7 +128,7 @@ must upload the video and use an API key.
 
 ## Check an answer
 
-![frameproof verify on an 8:51 video: three tags match, one has an incorrect time, one frame is not in the index, one frame the agent did not open](https://raw.githubusercontent.com/edvardgrishin27/frameproof/v0.8.1/docs/verify.en.png)
+![frameproof verify on an 8:51 video: three tags match, one has an incorrect time, one frame is not in the index, one frame the agent did not open](https://raw.githubusercontent.com/edvardgrishin27/frameproof/46a61b3/docs/verify.en.png)
 
 ```bash
 frameproof verify answer.md --out ~/.frameproof/<index folder>
@@ -155,7 +155,7 @@ frameproof install              # adds the skill and the reviewer agent to Claud
   run `frameproof doctor` and read the JS line.
 - **Screen text** (`--ocr`) works on macOS without setup. On Windows and Linux, you add it
   with one flag. See the
-  [reference](https://github.com/edvardgrishin27/frameproof/blob/v0.8.1/docs/reference.en.md#off-the-mac).
+  [reference](https://github.com/edvardgrishin27/frameproof/blob/46a61b3/docs/reference.en.md#off-the-mac).
 
 Other agents (Codex, Cursor, Copilot) can read the skill format:
 `npx skills add edvardgrishin27/frameproof -g`. We did a live test only in Claude Code.
@@ -188,11 +188,11 @@ Other agents (Codex, Cursor, Copilot) can read the skill format:
 
 ## More information
 
-- [Full reference](https://github.com/edvardgrishin27/frameproof/blob/v0.8.1/docs/reference.en.md):
+- [Full reference](https://github.com/edvardgrishin27/frameproof/blob/46a61b3/docs/reference.en.md):
   flags, all `verify` codes, Kinescope, Windows and Linux.
-- [What we promise and how to check it](https://github.com/edvardgrishin27/frameproof/blob/v0.8.1/CLAIMS.md).
-- [Benchmark against other tools](https://github.com/edvardgrishin27/frameproof/blob/v0.8.1/bench/RESULTS.md).
+- [What we promise and how to check it](https://github.com/edvardgrishin27/frameproof/blob/46a61b3/CLAIMS.md).
+- [Benchmark against other tools](https://github.com/edvardgrishin27/frameproof/blob/46a61b3/bench/RESULTS.md).
 
 ## License
 
-[MIT](https://github.com/edvardgrishin27/frameproof/blob/v0.8.1/LICENSE). Author: Edvard Grishin.
+[MIT](https://github.com/edvardgrishin27/frameproof/blob/46a61b3/LICENSE). Author: Edvard Grishin.
