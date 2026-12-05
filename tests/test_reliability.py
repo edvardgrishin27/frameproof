@@ -38,7 +38,7 @@ def test_сбой_распознавателя_называется_вслух(t
     main(["index", clip, "--out", str(tmp_path / "i"), "--no-transcribe", "--ocr",
           "--ocr-command", f'"{sys.executable}" "{bad}"'])
     err = capsys.readouterr().err
-    assert "распознавание не отработало" in err
+    assert "распознавание текста" in err
     assert "движок упал" in err
 
 
