@@ -346,7 +346,13 @@ transcription language, not the UI language. The skill is installed in the same 
 - DeepSeek Harness 0.2.2-rc.3: the skill and MCP loaded. DeepSeek models in this version
   declare no image input, so the agent answers from the screen text and warns about it; a
   pixel-level second look is not possible there.
-- Codex 0.153.4: CODEX_LIVE_EN
+- Codex 0.153.4 (`codex exec`, model gpt-6-astra): through MCP, built the index of a local
+  file, searched, got the frames as images; both answers were correct, `verify` with no
+  failures. Through the skill and the CLI, the answer was also correct and passed `verify`,
+  but the log has no image view: the answer can come from the screen text. For the second
+  look, the main agent called `spawn_agent` with the type `frameproof-adversary` and no
+  conversation history; the subagent opened both frames with `view_image`, confirmed the
+  correct claim and refuted the false one.
 
 ## Use in Claude Code
 

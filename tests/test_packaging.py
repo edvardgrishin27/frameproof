@@ -82,3 +82,34 @@ def test_старая_ссылка_на_проверяющего_жива():
     path = os.path.join(ROOT, "frameproof", "assets", "agents", "frameproof-adversary.md")
     with open(path, encoding="utf-8") as fh:
         assert fh.read() == claude_agent_text("ru")
+
+
+def test_в_документах_нет_заглушек():
+    """Заглушки CODEX_* ставились до живого прогона и не должны уйти в релиз."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    for p in [*root.glob("*.md"), *(root / "docs").glob("*.md")]:
+        found = [w for w in re.findall(r"\bCODEX_[A-Z_]+\b", p.read_text(encoding="utf-8"))
+                 if w != "CODEX_HOME"]
+        assert not found, f"{p.name}: {found}"
+
+
+def test_ссылки_readme_en_на_версию_релиза():
+    """README.en.md уходит на PyPI: ссылки закреплены на тег текущей версии и ведут
+    на существующие файлы."""
+    import re
+    from pathlib import Path
+
+    from frameproof import __version__
+
+    root = Path(__file__).resolve().parent.parent
+    text = (root / "README.en.md").read_text(encoding="utf-8")
+    refs = re.findall(r"(?:github\.com/edvardgrishin27/frameproof/blob|"
+                      r"raw\.githubusercontent\.com/edvardgrishin27/frameproof)/([^/\s)]+)/([^\s)#]+)",
+                      text)
+    assert refs
+    for ref, path in refs:
+        assert ref == f"v{__version__}", (ref, path)
+        assert (root / path).exists(), path
