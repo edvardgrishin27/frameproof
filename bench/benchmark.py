@@ -153,8 +153,20 @@ CV_MODES = [
     ("balanced (по умолчанию)", dict(engine="scene", resolution=512, max_frames=100, dedup=True)),
     ("efficient", dict(engine="keyframe", resolution=512, max_frames=50, dedup=True)),
     ("token-burner", dict(engine="scene", resolution=512, max_frames=None, dedup=True)),
-    ("efficient без потолка и дедупа (--max-frames, --no-dedup)",
+    # Не режим из их документации, а настройка вручную: --detail efficient,
+    # --no-dedup и потолок снят. Их CLI принимает только положительное
+    # --max-frames, поэтому здесь функция зовется с max_frames=None; в CLI это
+    # равносильно очень большому --max-frames.
+    ("efficient, вручную: без потолка (max_frames=None) и --no-dedup",
      dict(engine="keyframe", resolution=512, max_frames=None, dedup=False)),
+]
+
+#: Режимы claude-real-video. Их README советует --text-anchors для слайдов и
+#: записей экрана и --adaptive для медленных изменений, поэтому меряются и они.
+CRV_MODES = [
+    ("(по умолчанию)", []),
+    ("--text-anchors", ["--text-anchors"]),
+    ("--adaptive", ["--adaptive"]),
 ]
 
 
@@ -187,8 +199,30 @@ def run_claude_video(video: str, duration: float, repo_dir: str, mode: dict) -> 
     return stats, elapsed
 
 
-def run_crv(video: str, duration: float, python: str) -> tuple[dict, float]:
-    """claude-real-video своим CLI со значениями по умолчанию, без расшифровки.
+def crv_source(video: str, segments) -> str:
+    """Папка, где рядом с видео лежат субтитры в виде, который понимает crv.
+
+    --text-anchors берет моменты реплик из файла `<имя видео>.vtt` рядом с видео.
+    Субтитры те же, что получает frameproof, только переписаны в .vtt: у одного
+    из роликов они в .json3, а этот формат crv не читает.
+    """
+    d = tempfile.mkdtemp(prefix="crv-src-")
+    src = os.path.join(d, "source" + os.path.splitext(video)[1])
+    os.symlink(os.path.abspath(video), src)
+    if segments:
+        def ts(t: float) -> str:
+            ms = int(round(t * 1000))
+            return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d}.{ms % 1000:03d}"
+        with open(os.path.join(d, "source.vtt"), "w", encoding="utf-8") as fh:
+            fh.write("WEBVTT\n\n")
+            for seg in segments:
+                fh.write(f"{ts(seg.t0)} --> {ts(max(seg.t1, seg.t0 + 0.01))}\n{seg.text}\n\n")
+    return src
+
+
+def run_crv(video: str, duration: float, python: str,
+            extra: list[str] | None = None) -> tuple[dict, float]:
+    """claude-real-video своим CLI, без расшифровки.
 
     Кадры и их время берутся из frames.json, который пишет сам инструмент.
     Расшифровка выключена: она не влияет на выбор кадров, а время замера
@@ -197,13 +231,13 @@ def run_crv(video: str, duration: float, python: str) -> tuple[dict, float]:
     out = tempfile.mkdtemp(prefix="crv-bench-")
     t0 = time.time()
     subprocess.run([python, "-m", "claude_real_video", video, "-o", out,
-                    "--no-transcribe", "--overwrite"], check=True,
+                    "--no-transcribe", "--overwrite", *(extra or [])], check=True,
                    stdout=subprocess.DEVNULL)
     elapsed = time.time() - t0
     with open(os.path.join(out, "frames.json"), encoding="utf-8") as fh:
         frames = json.load(fh)["frames"]
     stats = gap_stats([f["timestamp_sec"] for f in frames], duration)
-    stats["engine"] = "scene + fps-floor 1.0 + dedup + cap"
+    stats["engine"] = "crv " + (" ".join(extra) if extra else "по умолчанию")
     stats["candidates"] = None
     return stats, elapsed
 
@@ -240,6 +274,8 @@ def main() -> int:
     ap.add_argument("--subs", help="файл субтитров (.vtt/.srt) — оттуда якоря по речи")
     ap.add_argument("--crv-python", help="python, в котором стоит claude-real-video; "
                                          "без него этот участник пропускается")
+    ap.add_argument("--only-crv", action="store_true",
+                    help="перемерить только claude-real-video и дописать в готовый --json")
     args = ap.parse_args()
 
     video = args.video
@@ -261,9 +297,12 @@ def main() -> int:
 
     if args.transcript:
         cues = cues_from_index(args.transcript)
+    segments = []
     if args.subs:
         from frameproof.transcribe import from_subtitles, pointing_cues
-        cues = pointing_cues(from_subtitles(args.subs, auto=True, lang=None))
+        tr = from_subtitles(args.subs, auto=True, lang=None)
+        segments = tr.segments
+        cues = pointing_cues(tr)
 
     if not os.path.exists(args.repo):
         print(f"клонирую claude-video в {args.repo} ...")
@@ -281,14 +320,37 @@ def main() -> int:
               "  Добавьте --url или --transcript <папка индекса>.\n")
 
     runs = []
-    for label, mode in CV_MODES:
-        st, sec = run_claude_video(video, duration, args.repo, mode)
-        runs.append((f"claude-video {label}", st, sec))
+    if args.only_crv:
+        if not (args.json and os.path.exists(args.json) and args.crv_python):
+            ap.error("--only-crv нужен готовый --json и --crv-python")
+        old = json.load(open(args.json, encoding="utf-8"))
+        runs = [(r["name"], r["stats"], r["seconds"]) for r in old["runs"]
+                if not r["name"].startswith("claude-real-video")]
+        # Уже измеренные режимы crv не перемеряются: файл и версия те же.
+        done = [(r["name"], r["stats"], r["seconds"]) for r in old["runs"]
+                if r["name"].startswith("claude-real-video")]
+    else:
+        for label, mode in CV_MODES:
+            st, sec = run_claude_video(video, duration, args.repo, mode)
+            runs.append((f"claude-video {label}", st, sec))
+    crv_runs = list(done) if args.only_crv else []
     if args.crv_python:
-        st, sec = run_crv(video, duration, args.crv_python)
-        runs.append(("claude-real-video (по умолчанию)", st, sec))
-    fp, fp_time = run_frameproof(video, duration, cues=cues)
-    runs.append(("frameproof", fp, fp_time))
+        src = crv_source(video, segments)
+        for label, extra in CRV_MODES:
+            if "--text-anchors" in extra and not segments:
+                continue
+            if any(n == f"claude-real-video {label}" for n, _, _ in crv_runs):
+                continue
+            st, sec = run_crv(src, duration, args.crv_python, extra)
+            crv_runs.append((f"claude-real-video {label}", st, sec))
+    if args.only_crv:
+        fp_i = next(i for i, r in enumerate(runs) if r[0] == "frameproof")
+        runs[fp_i:fp_i] = crv_runs
+        fp, fp_time = runs[-1][1], runs[-1][2]
+    else:
+        runs += crv_runs
+        fp, fp_time = run_frameproof(video, duration, cues=cues)
+        runs.append(("frameproof", fp, fp_time))
 
     head = ("инструмент / режим", "кадров", "макс. разрыв", ">30 с без кадра", "время")
     table = [head] + [
