@@ -292,7 +292,9 @@ def _mcp_antigravity(force: bool, plan: Plan) -> None:
     if os.path.exists(path):
         try:
             with open(path, encoding="utf-8") as fh:
-                data = json.load(fh) or {}
+                raw = fh.read()
+            # Приложение Antigravity создает файл пустым: это то же, что пустой конфиг.
+            data = json.loads(raw) if raw.strip() else {}
         except (OSError, ValueError) as exc:
             plan.say(L(f"  ✗ MCP: не прочитал {path} ({exc}), файл не трогаю",
                        f"  ✗ MCP: cannot read {path} ({exc}); the file is not changed"))

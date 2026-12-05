@@ -134,3 +134,12 @@ def test_описание_навыка_влезает_в_лимиты():
         text = open(os.path.join(root, name, "SKILL.md"), encoding="utf-8").read()
         desc = re.search(r"^description: (.+)$", text, re.M).group(1)
         assert len(desc) <= 500, (name, len(desc))
+
+
+def test_antigravity_пустой_конфиг(fake_home, capsys):
+    cfg = fake_home / ".gemini" / "config"
+    cfg.mkdir(parents=True)
+    (cfg / "mcp_config.json").write_text("", encoding="utf-8")
+    main(["install", "--for", "antigravity"])
+    data = json.loads((cfg / "mcp_config.json").read_text(encoding="utf-8"))
+    assert "frameproof" in data["mcpServers"]
