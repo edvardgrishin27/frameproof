@@ -25,14 +25,14 @@ frameproof install --for auto
 que encuentra: Claude Code, Codex, Antigravity, DeepSeek Harness. Reinicia el entorno y pídele
 al agente algo normal:
 
-> mira https://youtube.com/watch?v=... y dime qué comando escribe en el 4:12
+> mira https://youtube.com/watch?v=... y dime qué comando escribe en el minuto 4:12
 
 Necesitas Python 3.10 o posterior y `ffmpeg`. Para revisar tu sistema: `frameproof doctor`.
 
 > **Para principiantes.** Un agente no puede ver un vídeo por sí solo. Normalmente recibe unas
 > pocas decenas de fotogramas. En una grabación de pantalla, eso hace que se pierda partes
 > largas del vídeo, y después describe cosas que no vio. FrameProof le da al agente
-> fotogramas sin huecos largos y le obliga a citar un fotograma concreto. Abres la cita y ves
+> fotogramas sin huecos largos y lo obliga a citar un fotograma concreto. Abres la cita y ves
 > si el agente tiene razón.
 
 ![Cinco pasos en una terminal: informe de cobertura, búsqueda, fotogramas, respuesta del agente, comprobación](docs/demo.en.gif)
@@ -45,12 +45,12 @@ Necesitas Python 3.10 o posterior y `ffmpeg`. Para revisar tu sistema: `framepro
   pantalla cambia claramente, y además al menos uno cada 15 segundos. Si no hay fotograma
   disponible, el informe muestra el hueco: `NO FRAME  25:30 – 25:59   (29 s)`.
 - **Puedes comprobar la respuesta.** Cada afirmación sobre la pantalla lleva una etiqueta, por
-  ejemplo `[12:30 / f0097]`. El comando `frameproof verify` detecta un fotograma inventado o un
-  tiempo incorrecto, sin llamar a ningún modelo.
+  ejemplo `[12:30 / f0097]`. El comando `frameproof verify` detecta un fotograma inventado o una
+  marca de tiempo incorrecta, sin llamar a ningún modelo.
 - **El vídeo se queda en tu ordenador.** FrameProof funciona en local y no necesita claves de API.
-- **El agente no gasta tu límite.** Primero busca en el habla y en el texto de la pantalla, sin
+- **El agente no gasta tu límite.** Primero busca en el audio y en el texto de la pantalla, sin
   imágenes, y solo abre el fotograma del momento que necesita. Un fotograma cuesta unos
-  1.200 tokens.
+  1200 tokens.
 - **Cursos de Kinescope.** yt-dlp no tiene descargador para Kinescope; FrameProof descarga
   estos cursos por su cuenta.
 
@@ -59,9 +59,9 @@ Necesitas Python 3.10 o posterior y `ffmpeg`. Para revisar tu sistema: `framepro
 - Aprendes con vídeos y cursos, y necesitas comandos y marcas de tiempo exactos.
 - Tomas notas de una llamada grabada y no puedes subir la grabación a un servicio en la nube.
 - Escribes una reseña de un vídeo y citas momentos concretos.
-- Analizas la grabación de pantalla de un error que te envió un cliente.
+- Analizas la grabación de pantalla de un error, enviada por un cliente.
 
-**Cuándo no necesitas FrameProof:** el vídeo es corto y tu pregunta trata solo del habla. En
+**Cuándo no necesitas FrameProof:** el vídeo es corto y tu pregunta trata solo de lo que se dice. En
 ese caso basta con una transcripción o con claude-video.
 
 ## Por qué lo necesitas
@@ -83,9 +83,9 @@ cambió, el agente no ve ese cambio. La prueba no indica cuál de los dos casos 
 | Guía en screencast, 38:32 | 19 fotogramas, hasta **20:51** sin fotograma | 311 fotogramas, hasta 2:23 | 231 fotogramas, hasta **0:14** |
 | Charla con diapositivas, 59:47 | 19 fotogramas, hasta **8:54** | 600 fotogramas, hasta 0:46 | 287 fotogramas, hasta **0:14** |
 | Vídeo editado, 8:51 | 100 fotogramas, hasta 2:28 | 422 fotogramas, hasta **0:09** | 53 fotogramas, hasta 0:14 |
-| Tiempo con el screencast de 38:32 | 50 s | 318 s | 46 s |
+| Tiempo de proceso del screencast de 38:32 | 50 s | 318 s | 46 s |
 
-Las tres herramientas en su modo por defecto, con el mismo archivo, en un Apple M5 Pro. En el
+Las tres herramientas se ejecutaron en su modo por defecto, con el mismo archivo, en un Apple M5 Pro. En el
 vídeo editado, claude-real-video tiene un hueco más corto que FrameProof, pero usa 8 veces más
 fotogramas. Con la opción `--text-anchors`, que su README recomienda para grabaciones de
 pantalla, su hueco en el screencast baja a 1:39.
@@ -93,9 +93,9 @@ En claude-video puedes activar a mano el modo `efficient` con un `--max-frames` 
 `--no-dedup`. En los tres vídeos eso da huecos más cortos que FrameProof, pero tienes que conocer
 esos tres ajustes, y en la charla produjo 107.523 fotogramas.
 
-Medimos la versión 0.8.0; la selección de fotogramas no cambió en las versiones posteriores.
+Medimos la versión 0.8.0; la selección de fotogramas es la misma en la 0.9.1.
 La prueba completa, las versiones y los comandos para repetirla están en
-[bench/RESULTS.md](bench/RESULTS.md).
+[bench/RESULTS.md](bench/RESULTS.md) (en ruso).
 
 ## Dónde funciona
 
@@ -104,7 +104,7 @@ La prueba completa, las versiones y los comandos para repetirla están en
 | Claude Code 2.1 | skill, agente revisor, MCP | MCP: los fotogramas llegan como imágenes, la respuesta pasó `verify` |
 | Codex 0.153 | skill, agente revisor, MCP | MCP: índice, búsqueda, fotogramas como imágenes, `verify`; el revisor se ejecutó como subagente, abrió él mismo los fotogramas y refutó una afirmación falsa |
 | Antigravity 2.37 | skill, agente revisor, MCP | en la CLI 1.5 (`agy -p`) mediante MCP: índice, búsqueda, fotogramas, `verify`; el revisor refutó una afirmación falsa a partir del fotograma |
-| DeepSeek Harness 0.2 | skill (compartida con Codex), MCP | la skill y MCP funcionan; los modelos de DeepSeek no ven imágenes, así que la respuesta usa el texto de la pantalla, y el agente lo avisa |
+| DeepSeek Harness 0.2 | skill (compartida con Codex), MCP | la skill y MCP funcionan; los modelos de DeepSeek no ven imágenes, así que la respuesta usa el texto de la pantalla, y el agente lo indica |
 
 El servidor MCP sirve para entornos donde el agente no puede abrir un archivo de imagen por sí
 mismo: la herramienta `frameproof_frames` devuelve el fotograma dentro del resultado. Para
@@ -120,7 +120,7 @@ permiso por sí sola.
 
 1. **Índice.** `frameproof index` toma los fotogramas y obtiene los subtítulos o hace una
    transcripción local. También puede leer el texto de la pantalla (OCR). No envía imágenes al agente.
-2. **Búsqueda.** `frameproof search` encuentra palabras en el habla y en el texto de la pantalla,
+2. **Búsqueda.** `frameproof search` encuentra palabras en el audio y en el texto de la pantalla,
    con sus marcas de tiempo.
 3. **Fotograma.** `frameproof frames --at 4:12` devuelve la imagen solo de ese momento.
 4. **Comprobación.** `frameproof verify` compara cada etiqueta de la respuesta con el índice.
@@ -142,21 +142,21 @@ README del autor en el commit que revisamos.
 | Codex | skill, agente revisor y MCP | plugin de Codex [doc](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md#codex) | skill mediante `npx skills` [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
 | Kinescope | sí, con su propio descargador | mediante yt-dlp, que a 2026-12-05 no tiene descargador de Kinescope | mediante yt-dlp, que a 2026-12-05 no tiene descargador de Kinescope |
 
-Dónde otras herramientas son mejores: claude-real-video puede buscar en todos los vídeos vistos;
-FrameProof busca en un índice cada vez. Los modelos en la nube como Gemini ven el vídeo completo,
+En qué son mejores otras herramientas: claude-real-video puede buscar en todos los vídeos vistos;
+FrameProof busca en un solo índice cada vez. Los modelos en la nube como Gemini ven el vídeo completo,
 pero tienes que subir el vídeo y usar una clave de API.
 
 ## Comprobar una respuesta
 
-![frameproof verify en un vídeo de 8:51: tres etiquetas coinciden, una tiene un tiempo incorrecto, un fotograma no está en el índice, un fotograma no lo abrió el agente](docs/verify.en.png)
+![frameproof verify en un vídeo de 8:51: tres etiquetas coinciden, una tiene una marca de tiempo incorrecta, un fotograma no está en el índice, un fotograma no lo abrió el agente](docs/verify.en.png)
 
 ```bash
-frameproof verify respuesta.md --out ~/.frameproof/<carpeta del índice>
+frameproof verify answer.md --out ~/.frameproof/<carpeta del índice>
 ```
 
 `verify` da 11 códigos y no llama a ningún modelo. Seis son fallos, es decir, citas rotas: por
-ejemplo, el fotograma no existe, el tiempo es incorrecto o el momento cae en un hueco. Cinco son
-preguntas: por ejemplo, la cita no está en la pantalla o el comando `frames` nunca entregó ese
+ejemplo, el fotograma no existe, la marca de tiempo es incorrecta o el momento cae en un hueco. Cinco son
+dudas: por ejemplo, el texto citado no aparece en la pantalla o el comando `frames` nunca entregó ese
 fotograma. `verify` no comprueba el significado de un fotograma. Para eso hay un segundo nivel:
 un agente revisor aparte ve solo el fotograma y la afirmación, e intenta demostrar que la
 afirmación es falsa. Solo se pone en marcha cuando lo pides.
@@ -174,22 +174,23 @@ Antigravity y DeepSeek Harness usan una copia de la skill.
 
 - **ffmpeg** es obligatorio: `brew install ffmpeg` en macOS, `sudo apt install ffmpeg` en
   Debian y Ubuntu.
-- **YouTube** necesita un entorno de JavaScript: `deno`, `node`, `bun` o `quickjs`. Para
+- **YouTube** necesita un runtime de JavaScript: `deno`, `node`, `bun` o `quickjs`. Para
   comprobarlo, ejecuta `frameproof doctor` y mira la línea JS.
-- **El texto de la pantalla** (`--ocr`) funciona sin configuración en macOS (Apple Vision) y
-  Windows (Windows.Media.Ocr). En Linux, instala tesseract: `sudo apt install tesseract-ocr
-  tesseract-ocr-spa` y define `FRAMEPROOF_OCR_LANG=spa+eng`. `frameproof doctor` muestra qué
-  motor encontró. Para el español en macOS: `FRAMEPROOF_OCR_LANG=es-ES,en-US`.
+- **El texto de la pantalla** (`--ocr`) funciona sin instalar nada en macOS (Apple Vision) y
+  Windows (Windows.Media.Ocr). Para el español en macOS, define
+  `FRAMEPROOF_OCR_LANG=es-ES,en-US`. En Linux, instala tesseract: `sudo apt install
+  tesseract-ocr tesseract-ocr-spa` y define `FRAMEPROOF_OCR_LANG=spa+eng`. Para ver qué motor
+  encontró FrameProof, ejecuta `frameproof doctor`.
 
 Otros agentes que leen el formato de skill (Cursor, Copilot):
-`npx skills add edvardgrishin27/frameproof -g`. No los probamos en real.
+`npx skills add edvardgrishin27/frameproof -g`. No los hemos probado en un entorno real.
 
 ## Comandos
 
 | Comando | Qué hace |
 |---|---|
 | `index` | crea el índice del vídeo y muestra el informe de cobertura |
-| `search` | busca palabras en el habla y en el texto de la pantalla, sin imágenes |
+| `search` | busca palabras en el audio y en el texto de la pantalla, sin imágenes |
 | `frames` | devuelve el fotograma de un momento, o una hoja de miniaturas |
 | `caption` | guarda la nota del agente sobre un fotograma |
 | `report` | muestra la cobertura de un índice |
@@ -219,7 +220,7 @@ Otros agentes que leen el formato de skill (Cursor, Copilot):
 - [Referencia completa](docs/reference.en.md) (en inglés): opciones, todos los códigos de
   `verify`, Kinescope, Windows y Linux.
 - [Qué prometemos y cómo comprobarlo](CLAIMS.md) (en ruso).
-- [Comparativa con otras herramientas](bench/RESULTS.md).
+- [Comparativa con otras herramientas](bench/RESULTS.md) (en ruso).
 
 ## Licencia
 

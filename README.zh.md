@@ -4,7 +4,7 @@
 
 # FrameProof
 
-**FrameProof 让 AI 智能体能够"看"视频。默认情况下，智能体至少每 15 秒获得一帧画面，而且它在回答中引用的每一帧，你都可以用一条命令核对。**
+**FrameProof 让 AI 智能体能够“看”视频。默认情况下，智能体至少每 15 秒获得一帧画面，而且它在回答中引用的每一帧，你都可以用一条命令核对。**
 
 [![PyPI](https://img.shields.io/pypi/v/frameproof?color=1f6feb)](https://pypi.org/project/frameproof/)
 [![tests](https://github.com/edvardgrishin27/frameproof/actions/workflows/ci.yml/badge.svg)](https://github.com/edvardgrishin27/frameproof/actions/workflows/ci.yml)
@@ -24,7 +24,7 @@ frameproof install --for auto
 `--for auto` 会把技能（skill）、审查智能体和 MCP 服务器安装到它找到的每个智能体环境中：
 Claude Code、Codex、Antigravity、DeepSeek Harness。重启智能体环境，然后像平常一样提出请求：
 
-> 看一下 https://youtube.com/watch?v=...，告诉我他在 4:12 输入了什么命令
+> 看一下 `https://youtube.com/watch?v=...`，告诉我他在 4:12 输入了什么命令
 
 需要 Python 3.10 或更高版本以及 `ffmpeg`。检查系统环境：`frameproof doctor`。
 
@@ -34,7 +34,7 @@ Claude Code、Codex、Antigravity、DeepSeek Harness。重启智能体环境，�
 
 ![终端中的五个步骤：覆盖报告、搜索、取帧、智能体的回答、核对回答](docs/demo.en.gif)
 
-<sub>这是 FrameProof 在一段 8:51 视频上的真实输出。智能体的回答是示例：其中有 2 个错误引用，还有 1 帧智能体没有打开过。</sub>
+<sub>这是 FrameProof 在一段 8:51 视频上的真实输出。智能体的回答是示例：其中有 2 个失效引用，还有 1 帧智能体没有打开过。</sub>
 
 ## 你能得到什么
 
@@ -50,8 +50,8 @@ Claude Code、Codex、Antigravity、DeepSeek Harness。重启智能体环境，�
 ## 适合谁
 
 - 你通过视频课程学习，需要准确的命令和时间点。
-- 你要整理会议录像的笔记，但不能把录像上传到云服务。
-- 你在写视频评测，需要引用具体时刻。
+- 你要根据通话录像整理笔记，但不能把录像上传到云服务。
+- 你在写一篇视频点评，需要引用具体时刻。
 - 你在分析客户发来的 bug 录屏。
 
 **什么时候不需要 FrameProof：** 视频很短，而且你的问题只和语音有关。这时文字稿或
@@ -77,29 +77,29 @@ claude-real-video 会在场景切换之间补帧，但也有长达 2 分 23 秒�
 | 处理 38:32 录屏所用时间 | 50 秒 | 318 秒 | 46 秒 |
 
 三个工具都使用默认模式、同一个文件，在 Apple M5 Pro 上运行。在剪辑过的视频上，
-claude-real-video 的空档比 FrameProof 短，但它用的帧数多 8 倍。使用它的 README 为录屏推荐的
+claude-real-video 的空档比 FrameProof 短，但它用的帧数是 FrameProof 的 8 倍。使用它的 README 为录屏推荐的
 `--text-anchors` 参数后，它在录屏上的空档缩短到 1:39。
 在 claude-video 中，可以手动设置 `efficient` 模式，并配合较大的 `--max-frames` 和 `--no-dedup`。
 这样在三段视频上的空档都比 FrameProof 短，但你得知道这三个设置，而且在演讲视频上它取了
 107,523 帧。
 
-测试使用的是 0.8.0 版本，之后的版本取帧方式没有变化。完整测试、版本信息和复现命令见
-[bench/RESULTS.md](bench/RESULTS.md)。
+测试使用的是 0.8.0 版本，0.9.1 的取帧方式与它相同。完整测试、版本信息和复现命令见
+[bench/RESULTS.md](bench/RESULTS.md)（俄文）。
 
 ## 支持的环境
 
 | 环境 | `frameproof install` 安装的内容 | 2026-12-05 实测 |
 |---|---|---|
 | Claude Code 2.1 | 技能、审查智能体、MCP | MCP：画面以图片形式返回，回答通过 `verify` |
-| Codex 0.153 | 技能、审查智能体、MCP | MCP：索引、搜索、以图片形式取帧、`verify`；审查智能体作为子智能体运行，自己打开画面并驳回了一条错误说法 |
-| Antigravity 2.37 | 技能、审查智能体、MCP | 在 CLI 1.5（`agy -p`）中通过 MCP：索引、搜索、取帧、`verify`；审查智能体根据画面驳回了一条错误说法 |
+| Codex 0.153 | 技能、审查智能体、MCP | MCP：索引、搜索、以图片形式取帧、`verify`；审查智能体作为子智能体运行，自己打开画面并推翻了一条错误说法 |
+| Antigravity 2.37 | 技能、审查智能体、MCP | 在 CLI 1.5（`agy -p`）中通过 MCP：索引、搜索、取帧、`verify`；审查智能体根据画面推翻了一条错误说法 |
 | DeepSeek Harness 0.2 | 技能（与 Codex 共用）、MCP | 技能和 MCP 可用；DeepSeek 模型看不了图片，所以回答依据屏幕文字，智能体也会说明这一点 |
 
 MCP 服务器用于智能体自己无法打开图片文件的环境：`frameproof_frames` 工具会把画面直接放在
 工具结果里返回。手动启动：`frameproof mcp`。
 
 在没有界面的 Antigravity CLI（`agy -p`）中，需要在 `permissions.allow` 设置里允许 MCP 调用，
-例如 `mcp(frameproof/frameproof_frames)`。桌面应用会自己询问权限。
+例如 `mcp(frameproof/frameproof_frames)`。图形界面的应用会自己询问权限。
 
 ## 工作原理
 
@@ -113,13 +113,13 @@ MCP 服务器用于智能体自己无法打开图片文件的环境：`frameproo
 
 ## 与其他工具的区别
 
-对比时间为 2026-12-05。🔬 表示"我们实测过"。[doc] 链接指向作者 README 中我们核对过的那次提交。
+对比时间为 2026-12-05。🔬 表示“我们实测过”。[doc] 链接指向作者 README 中我们核对过的那次提交。
 
 | | FrameProof 0.9.1 | claude-video 0.3.2 | claude-real-video 0.10.8 |
 |---|---|---|---|
 | 默认如何取帧 | 画面每次明显变化时取帧，且至少每 15 秒一帧 | 场景切换时取帧，最多 100 帧 [doc](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md#detail-and-focus) | 场景切换时取帧，去除重复 [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
 | 最长无画面片段，38:32 录屏 | 🔬 0:14 | 🔬 20:51 | 🔬 2:23 |
-| 核对回答中的画面引用 | 有，`verify`，11 种代码 | 无 | 无 |
+| 核对回答中的帧引用 | 有，`verify`，11 种代码 | 无 | 无 |
 | 屏幕文字（OCR） | 有：macOS 和 Windows 内置，Linux 用 tesseract | 无，文档建议提高分辨率 [doc](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md) | 免费版没有，付费版有 [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
 | 视频留在你的电脑上 | 始终 | `local` 模式下是；使用 Gemini 密钥时视频会传给 Google [doc](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md#choose-an-engine) | 是 [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
 | MCP 服务器 | 有，`frameproof mcp` | 无 | 有 [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md#mcp-server-claude-desktop--cursor--any-mcp-client) |
@@ -138,7 +138,7 @@ MCP 服务器用于智能体自己无法打开图片文件的环境：`frameproo
 frameproof verify answer.md --out ~/.frameproof/<索引文件夹>
 ```
 
-`verify` 给出 11 种代码，不调用任何模型。其中 6 种是失败，即引用损坏，例如：这一帧不存在、
+`verify` 给出 11 种代码，不调用任何模型。其中 6 种是失败，即引用失效，例如：这一帧不存在、
 时间不对、这一时刻落在空档里。另外 5 种是疑问，例如：引用的文字不在屏幕上、`frames` 命令
 从未给出过这一帧。`verify` 不检查画面的含义，这由第二层负责：一个独立的审查智能体只看到
 画面和说法，并尝试证明这条说法是错的。只有你要求时它才会启动。
@@ -157,9 +157,9 @@ Antigravity 和 DeepSeek Harness 使用的是技能的副本。
 - **ffmpeg** 是必需的：macOS 上 `brew install ffmpeg`，Debian 和 Ubuntu 上 `sudo apt install ffmpeg`。
 - **YouTube** 需要 JavaScript 运行时：`deno`、`node`、`bun` 或 `quickjs`。用
   `frameproof doctor` 检查，看 JS 那一行。
-- **屏幕文字**（`--ocr`）在 macOS（Apple Vision）和 Windows（Windows.Media.Ocr）上无需设置。
+- **屏幕文字**（`--ocr`）在 macOS（Apple Vision）和 Windows（Windows.Media.Ocr）上无需额外安装。
   在 Linux 上请安装 tesseract：`sudo apt install tesseract-ocr`，中文还需要
-  `tesseract-ocr-chi-sim`，并设置 `FRAMEPROOF_OCR_LANG=chi_sim+eng`。在 macOS 上识别中文：
+  `tesseract-ocr-chi-sim`，并设置 `FRAMEPROOF_OCR_LANG=chi_sim+eng`。在 macOS 上要识别中文，请设置
   `FRAMEPROOF_OCR_LANG=zh-Hans,en-US`。找到了哪个引擎，`frameproof doctor` 会显示。
 
 其他能读取技能格式的智能体（Cursor、Copilot）：`npx skills add edvardgrishin27/frameproof -g`。
@@ -182,7 +182,7 @@ Antigravity 和 DeepSeek Harness 使用的是技能的副本。
 ## 局限
 
 - 如果某个变化在两帧之间出现又消失，即持续不到 15 秒，FrameProof 可能会错过它。
-- FrameProof 不检查含义。`verify` 检查的是画面引用，而不是智能体对画面的理解。
+- FrameProof 不检查含义。`verify` 检查的是帧引用，而不是智能体对画面的理解。
 - FrameProof 不会把视频发到网络上，但智能体所用的模型能看到智能体打开的画面。
 - 默认模式并不快。在 38 分钟的视频上，选帧和取帧花了 46 秒，不含下载、转写和 OCR。
   `--fast` 参数能把这段时间缩短到几秒，但画面会更少。
@@ -194,7 +194,7 @@ Antigravity 和 DeepSeek Harness 使用的是技能的副本。
 
 - [完整参考文档](docs/reference.en.md)（英文）：参数、所有 `verify` 代码、Kinescope、Windows 和 Linux。
 - [我们的承诺以及如何核对](CLAIMS.md)（俄文）。
-- [与其他工具的对比测试](bench/RESULTS.md)。
+- [与其他工具的对比测试](bench/RESULTS.md)（俄文）。
 
 ## 许可证
 
