@@ -176,6 +176,9 @@ def _claim_text(line: str) -> str:
     return text.strip(" \t—–-·:")
 
 
+#: Строка с одной меткой сборки: «Индекс: idx_…» или «Index: idx_…».
+_СТРОКА_МЕТКИ = re.compile(r"^\s*(?:индекс|index)\s*:\s*idx_[0-9a-f]{8}\b", re.I)
+
 #: Начало нового логического блока: маркер списка, нумерация, заголовок, цитата, строка таблицы.
 _BLOCK_START = re.compile(r"^\s*(?:[-*+>]\s|\d+[.)]\s|#{1,6}\s|\|)")
 
@@ -192,7 +195,11 @@ def _logical_lines(answer: str) -> list[tuple[int, str]]:
         if not raw.strip():
             out.append((n, ""))
             continue
-        if out and out[-1][1] and not _BLOCK_START.match(raw):
+        # Строка метки сборки («Index: idx_…») стоит особняком: приклеенная к ней
+        # следующая строка утверждения начиналась бы с «Index: idx_…».
+        prev_is_tag = bool(out and _СТРОКА_МЕТКИ.match(out[-1][1]))
+        if (out and out[-1][1] and not prev_is_tag and not _BLOCK_START.match(raw)
+                and not _СТРОКА_МЕТКИ.match(raw)):
             out[-1] = (out[-1][0], f"{out[-1][1]} {raw.strip()}")
         else:
             out.append((n, raw))

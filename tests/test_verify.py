@@ -341,3 +341,10 @@ def test_кадр_виденный_только_миниатюрой_не_счи
 ])
 def test_обычная_проза_не_untagged(проза):
     assert extract_claims(проза) == []
+
+
+def test_метка_сборки_не_приклеивается_к_утверждению(index):
+    """Живая проверка в Claude Code: ответ без пустой строки после «Index: idx_…»
+    давал утверждение с текстом «Index: idx_… The title card…»."""
+    claims = audit("Index: idx_00000000\nНа экране команда `npm install hermes` [1:00 / f0001]", index)
+    assert claims[0].text.startswith("На экране"), claims[0].text

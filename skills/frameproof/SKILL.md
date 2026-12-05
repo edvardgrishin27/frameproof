@@ -30,6 +30,12 @@ Answer in the language of the person. The program output can be Russian or Engli
 
 The steps are the same for both.
 
+**If your model cannot view images** (for example, DeepSeek models in DeepSeek Harness on
+2026-12-05 declare no image input), say so to the person. Then use the screen text from
+search and from `frames.jsonl` (field `ocr`) only for text claims, and do not claim that
+you saw the layout, colors or pictures. The blind second look (step 7) also needs a model
+that can view images; without one, say that it was not possible.
+
 ## Steps
 
 ### 1. Index
