@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -229,17 +230,16 @@ def codex_agent_text(lang: str) -> str:
 
 
 def antigravity_agent_text(lang: str) -> str:
-    # tools: только чтение файлов. subagent: true, mainAgent: false: проверяющего зовет
-    # основной агент, сам по себе он сессией не бывает. Не наследует навыки и MCP:
-    # слепота проверяющего важнее его удобства.
+    # Только ключи из antigravity.google/docs/subagents. tools: одно чтение файлов.
+    # subagent: true, mainAgent: false: проверяющего зовет основной агент, сам по себе
+    # он сессией не бывает. mcpServers и skills не задаем: по документации их список
+    # по умолчанию пуст, и слепота проверяющего важнее его удобства.
     return ("---\n"
             f"name: {AGENT_NAME}\n"
             f"description: {_yaml_str(AGENT_DESC[lang])}\n"
             "mainAgent: false\n"
             "subagent: true\n"
             "tools:\n  - read_file\n"
-            "inheritMcp: false\n"
-            "inheritCustomizations: false\n"
             "---\n\n" + _adversary_body())
 
 
@@ -344,46 +344,80 @@ def _mcp_antigravity(force: bool, plan: Plan) -> None:
     plan.say(f"  ✓ MCP: {path}")
 
 
+_DSH_OWN_ID = re.compile(rf"^\s*(?:-\s*)?id:\s*['\"]?{re.escape(DSH_ROW_ID)}['\"]?\s*(?:#.*)?$", re.M)
+_YAML_EMPTY = re.compile(r"^\[\s*\]\s*(?:#.*)?$")
+
+
 def _mcp_dsh(force: bool, plan: Plan) -> None:
     path = os.path.join(dsh_home(), "cordis.patch.yml")
     text = ""
     if os.path.exists(path):
-        with open(path, encoding="utf-8") as fh:
-            text = fh.read()
+        try:
+            with open(path, encoding="utf-8") as fh:
+                text = fh.read()
+        except (OSError, UnicodeError) as exc:
+            plan.say(L(f"  ✗ MCP: не прочитал {path} ({exc}), файл не трогаю. Добавьте сами:\n",
+                       f"  ✗ MCP: cannot read {path} ({exc}); the file is not changed. Add this "
+                       "yourself:\n") + dsh_patch_row())
+            return
     manual = L(f"  ✗ MCP: {path} изменен вручную, файл не трогаю. Проверьте или добавьте сами:\n",
                f"  ✗ MCP: {path} was changed by hand; the file is not changed. Check it or add "
                "this yourself:\n") + dsh_patch_row()
-    if DSH_BEGIN in text or f"id: {DSH_ROW_ID}" in text:
+    if DSH_BEGIN in text or DSH_END in text or _DSH_OWN_ID.search(text):
         if not force:
             plan.say(L(f"  · MCP frameproof уже есть в {path} (обновить: --force)",
                        f"  · MCP frameproof is already in {path} (to update: --force)"))
             return
-        # Убираем только свой блок между метками. Нет второй метки или наша строка
-        # лежит вне меток: правка руками, и угадывать границы нельзя.
-        if text.count(DSH_BEGIN) != 1 or text.count(DSH_END) != 1:
-            plan.say(manual)
-            return
+        # Убираем только свой блок между метками. Метка не одна, стоит не отдельной
+        # строкой, конец раньше начала или наша строка лежит вне меток: правка руками,
+        # и угадывать границы нельзя.
         text = _drop_dsh_row(text)
-        if f"id: {DSH_ROW_ID}" in text:
+        if text is None or _DSH_OWN_ID.search(text):
             plan.say(manual)
             return
-    body = text.rstrip()
-    # Файл это YAML-массив. Пустой массив записан как `[]`: его заменяем, иначе
-    # дописанная строка `- insert:` сделала бы документ невалидным.
-    lines = [ln for ln in body.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
-    if lines == ["[]"]:
-        body = "\n".join(ln for ln in body.splitlines() if ln.strip() != "[]").rstrip()
-    elif lines and not lines[0].startswith("-"):
+    new = _dsh_with_row(text)
+    if new is None:
         plan.say(L(f"  ✗ MCP: {path} не похож на YAML-массив, файл не трогаю. Добавьте сами:\n",
                    f"  ✗ MCP: {path} is not a YAML array; the file is not changed. Add this yourself:\n")
                  + dsh_patch_row())
         return
-    new = (body + "\n\n" if body else "") + dsh_patch_row()
     if plan.dry:
         plan.say(f"  → MCP: {path}")
         return
     _write_config(path, new)
     plan.say(f"  ✓ MCP: {path}")
+
+
+def _dsh_with_row(text: str) -> str | None:
+    """Дописать нашу строку в массив патчей. None, если файл не простой YAML-массив.
+
+    Файл это YAML-массив строк `- ...`. Перед ним может стоять `---`. Пустой массив
+    записан как `[]`: его заменяем, иначе дописанная `- insert:` сломала бы документ.
+    """
+    lines = text.rstrip().splitlines()
+    content = [n for n, ln in enumerate(lines) if ln.strip() and not ln.lstrip().startswith("#")]
+    if content and lines[content[0]].strip() == "---":
+        content = content[1:]
+    if len(content) == 1 and _YAML_EMPTY.match(lines[content[0]].strip()):
+        del lines[content[0]]
+    else:
+        for n in content:
+            ln = lines[n]
+            if ln[:1] in (" ", "\t"):
+                continue
+            if not (ln == "-" or ln.startswith("- ")):
+                return None
+    body = "\n".join(lines).rstrip()
+    new = (body + "\n\n" if body.strip() else "") + dsh_patch_row()
+    try:
+        import yaml  # type: ignore[import-untyped]
+    except ImportError:
+        return new
+    try:
+        parsed = yaml.safe_load(new)
+    except yaml.YAMLError:
+        return None
+    return new if isinstance(parsed, list) else None
 
 
 def _write_config(path: str, text: str) -> None:
@@ -392,29 +426,37 @@ def _write_config(path: str, text: str) -> None:
     Копия делается только при первой правке: повторный install --force не должен
     затирать исходный файл человека своей же предыдущей версией.
     """
+    # Ссылку (stow, chezmoi) не заменяем обычным файлом: пишем туда, куда она ведет.
+    path = os.path.realpath(path)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     backup = path + ".frameproof-backup"
-    if os.path.exists(path) and not os.path.exists(backup):
+    existed = os.path.exists(path)
+    if existed and not os.path.exists(backup):
         shutil.copy2(path, backup)
     tmp = path + ".frameproof-tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
         fh.write(text)
+    if existed:
+        # В этих файлах бывают ключи других серверов: права остаются прежними (0600 и т.п.).
+        shutil.copymode(path, tmp)
     os.replace(tmp, path)
 
 
-def _drop_dsh_row(text: str) -> str:
-    """Убрать наш блок из cordis.patch.yml: все между нашими метками."""
-    out, skip = [], False
-    for ln in text.splitlines():
-        if ln.strip() == DSH_BEGIN:
-            skip = True
-            continue
-        if skip and ln.strip() == DSH_END:
-            skip = False
-            continue
-        if not skip:
-            out.append(ln)
-    return "\n".join(out)
+def _drop_dsh_row(text: str) -> str | None:
+    """Убрать наш блок из cordis.patch.yml: все между нашими метками.
+
+    None, если метки стоят не так, как их пишет install: ровно по одной, каждая
+    отдельной строкой, начало раньше конца. Тогда границы блока неизвестны.
+    """
+    lines = text.splitlines()
+    begins = [n for n, ln in enumerate(lines) if DSH_BEGIN in ln]
+    ends = [n for n, ln in enumerate(lines) if DSH_END in ln]
+    if len(begins) != 1 or len(ends) != 1:
+        return None
+    b, e = begins[0], ends[0]
+    if lines[b].strip() != DSH_BEGIN or lines[e].strip() != DSH_END or e <= b:
+        return None
+    return "\n".join(lines[:b] + lines[e + 1:])
 
 
 def _parse_hosts(value: str | None) -> list[str]:
@@ -450,49 +492,66 @@ def run_install(args: argparse.Namespace) -> int:
         return 2
     mcp_ok = _mcp_available()
     shared_done = False
+    failed: list[str] = []
     for host in hosts:
         plan.say(f"{HOST_NAMES[host]}:")
-        if host in ("codex", "dsh"):
-            # Один каталог ~/.agents/skills на две среды: ставим навык один раз.
-            if not shared_done:
-                _copy_skill(skill_dir(host), link=False, force=force, plan=plan)
-                shared_done = True
-            else:
-                plan.say(L("  ✓ навык: общий с Codex, ~/.agents/skills/frameproof",
-                           "  ✓ skill: shared with Codex, ~/.agents/skills/frameproof"))
-        else:
-            _copy_skill(skill_dir(host), link=(host == "claude"), force=force, plan=plan)
-
-        what = L("проверяющий", "reviewer")
-        if host == "claude":
-            _write_file(os.path.join(home(), ".claude", "agents", AGENT_NAME + ".md"),
-                        claude_agent_text(lang), force=force, plan=plan, what=what)
-        elif host == "codex":
-            _write_file(os.path.join(codex_home(), "agents", AGENT_NAME + ".toml"),
-                        codex_agent_text(lang), force=force, plan=plan, what=what)
-        elif host == "antigravity":
-            _write_file(os.path.join(gemini_config(), "agents", AGENT_NAME + ".md"),
-                        antigravity_agent_text(lang), force=force, plan=plan, what=what)
-        else:
-            plan.say(L("  · проверяющий: своих агентов в DeepSeek Harness нет, навык запустит "
-                       "субагента с references/adversary.md",
-                       "  · reviewer: DeepSeek Harness has no agent files; the skill starts a "
-                       "subagent with references/adversary.md"))
-
-        if not want_mcp:
-            continue
-        if not mcp_ok:
-            plan.say(L("  · MCP: нет пакета mcp. Поставьте pip install \"frameproof[mcp]\" и "
-                       "повторите install --force",
-                       "  · MCP: the mcp package is missing. Run pip install \"frameproof[mcp]\" "
-                       "and repeat install --force"))
-            continue
-        {"claude": _mcp_claude, "codex": _mcp_codex, "antigravity": _mcp_antigravity,
-         "dsh": _mcp_dsh}[host](force, plan)
+        try:
+            shared_done = _install_host(host, lang=lang, force=force, plan=plan,
+                                        want_mcp=want_mcp, mcp_ok=mcp_ok, shared_done=shared_done)
+        except Exception as exc:  # noqa: BLE001 одна среда не должна останавливать остальные
+            failed.append(HOST_NAMES[host])
+            plan.say(L(f"  ✗ ошибка: {exc}", f"  ✗ error: {exc}"))
 
     plan.say("")
+    if failed:
+        plan.say(L(f"Не до конца: {', '.join(failed)}. Остальное поставлено.",
+                   f"Not complete: {', '.join(failed)}. The rest is installed."))
     plan.say(L("Перезапустите среду агента, чтобы она увидела навык и MCP. Потом попросите: "
                "«посмотри это видео <ссылка>».",
                "Restart the agent host so that it sees the skill and MCP. Then ask: "
                "\"watch this video <link>\"."))
-    return 0
+    return 1 if failed else 0
+
+
+def _install_host(host: str, *, lang: str, force: bool, plan: Plan, want_mcp: bool,
+                  mcp_ok: bool, shared_done: bool) -> bool:
+    """Поставить все в одну среду. Возвращает, поставлен ли общий ~/.agents/skills."""
+    if host in ("codex", "dsh"):
+        # Один каталог ~/.agents/skills на две среды: ставим навык один раз.
+        if not shared_done:
+            _copy_skill(skill_dir(host), link=False, force=force, plan=plan)
+            shared_done = True
+        else:
+            other = HOST_NAMES["dsh" if host == "codex" else "codex"]
+            plan.say(L(f"  ✓ навык: общий с {other}, ~/.agents/skills/frameproof",
+                       f"  ✓ skill: shared with {other}, ~/.agents/skills/frameproof"))
+    else:
+        _copy_skill(skill_dir(host), link=(host == "claude"), force=force, plan=plan)
+
+    what = L("проверяющий", "reviewer")
+    if host == "claude":
+        _write_file(os.path.join(home(), ".claude", "agents", AGENT_NAME + ".md"),
+                    claude_agent_text(lang), force=force, plan=plan, what=what)
+    elif host == "codex":
+        _write_file(os.path.join(codex_home(), "agents", AGENT_NAME + ".toml"),
+                    codex_agent_text(lang), force=force, plan=plan, what=what)
+    elif host == "antigravity":
+        _write_file(os.path.join(gemini_config(), "agents", AGENT_NAME + ".md"),
+                    antigravity_agent_text(lang), force=force, plan=plan, what=what)
+    else:
+        plan.say(L("  · проверяющий: своих агентов в DeepSeek Harness нет, навык запустит "
+                   "субагента с references/adversary.md",
+                   "  · reviewer: DeepSeek Harness has no agent files; the skill starts a "
+                   "subagent with references/adversary.md"))
+
+    if not want_mcp:
+        return shared_done
+    if not mcp_ok:
+        plan.say(L("  · MCP: нет пакета mcp. Поставьте pip install \"frameproof[mcp]\" и "
+                   "повторите install --force",
+                   "  · MCP: the mcp package is missing. Run pip install \"frameproof[mcp]\" "
+                   "and repeat install --force"))
+        return shared_done
+    {"claude": _mcp_claude, "codex": _mcp_codex, "antigravity": _mcp_antigravity,
+     "dsh": _mcp_dsh}[host](force, plan)
+    return shared_done

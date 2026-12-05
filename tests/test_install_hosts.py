@@ -218,3 +218,73 @@ def test_codex_mcp_через_cli(fake_home, capsys, monkeypatch):
     assert calls[0] == "mcp get frameproof"
     assert calls[1].startswith("mcp add frameproof -- ") and calls[1].endswith("-m frameproof mcp")
     assert "✓ MCP" in capsys.readouterr().out
+
+
+def test_dsh_метка_с_хвостом_не_удаляет_строки(fake_home, capsys):
+    from frameproof.install import DSH_END, dsh_patch_row
+
+    row = dsh_patch_row().replace(DSH_END, DSH_END + " old")
+    path = _dsh(fake_home, row + "\n- id: user-after\n  config: {}\n")
+    before = path.read_text(encoding="utf-8")
+    assert main(["install", "--for", "dsh", "--force"]) == 0
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_dsh_конец_раньше_начала(fake_home, capsys):
+    from frameproof.install import DSH_BEGIN, DSH_END
+
+    path = _dsh(fake_home, f"{DSH_END}\n- id: a\n{DSH_BEGIN}\n- id: b\n")
+    before = path.read_text(encoding="utf-8")
+    main(["install", "--for", "dsh", "--force"])
+    assert path.read_text(encoding="utf-8") == before
+
+
+@pytest.mark.parametrize("raw", ["---\n[]\n", "[ ]  # пусто\n", "---\n- id: a\n  config: {}\n"])
+def test_dsh_документ_остается_валидным(fake_home, capsys, raw):
+    yaml = pytest.importorskip("yaml")
+    path = _dsh(fake_home, raw)
+    main(["install", "--for", "dsh"])
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert isinstance(data, list) and any("insert" in r for r in data if isinstance(r, dict))
+
+
+def test_dsh_мэппинг_с_заголовком_не_трогаем(fake_home, capsys):
+    path = _dsh(fake_home, "---\nfoo: bar\n")
+    main(["install", "--for", "dsh"])
+    assert path.read_text(encoding="utf-8") == "---\nfoo: bar\n"
+
+
+def test_dsh_не_utf8_не_роняет_остальные(fake_home, capsys):
+    d = fake_home / ".dsh"
+    d.mkdir()
+    (d / "cordis.patch.yml").write_bytes(b"\xff\xfe- id: a\n")
+    main(["install", "--for", "dsh,antigravity"])
+    assert (d / "cordis.patch.yml").read_bytes() == b"\xff\xfe- id: a\n"
+    assert (fake_home / ".gemini" / "config" / "mcp_config.json").exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="права и ссылки POSIX")
+def test_конфиг_сохраняет_права_и_ссылку(fake_home, capsys):
+    import stat
+
+    real = fake_home / "dotfiles" / "mcp_config.json"
+    real.parent.mkdir()
+    real.write_text("{}", encoding="utf-8")
+    real.chmod(0o600)
+    cfg = fake_home / ".gemini" / "config"
+    cfg.mkdir(parents=True)
+    (cfg / "mcp_config.json").symlink_to(real)
+    main(["install", "--for", "antigravity"])
+    assert (cfg / "mcp_config.json").is_symlink()
+    assert "frameproof" in real.read_text(encoding="utf-8")
+    assert stat.S_IMODE(real.stat().st_mode) == 0o600
+
+
+def test_antigravity_агент_только_документированные_ключи(fake_home, capsys):
+    main(["install", "--for", "antigravity", "--no-mcp"])
+    text = (fake_home / ".gemini" / "config" / "agents" / "frameproof-adversary.md").read_text(
+        encoding="utf-8")
+    head = text.split("---")[1]
+    keys = {ln.split(":")[0] for ln in head.splitlines() if ln and not ln.startswith(" ")}
+    assert keys <= {"name", "description", "tools", "mainAgent", "subagent", "model",
+                    "commandExecutionPolicy", "mcpServers", "skills", "plugins"}, keys

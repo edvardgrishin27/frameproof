@@ -111,3 +111,11 @@ def test_заметка_и_нет_ffmpeg_по_английски(tmp_path, capsy
     with pytest.raises(ToolMissing) as err:
         which("ffprobe")
     assert not CYR.search(str(err.value)), str(err.value)
+
+
+def test_ui_lang_после_подкоманды(tmp_path, capsys, monkeypatch):
+    out = _index(tmp_path)
+    monkeypatch.delenv("FRAMEPROOF_LANG", raising=False)
+    assert main(["report", "--out", str(out), "--ui-lang", "en"]) == 0
+    text = capsys.readouterr().out.replace(str(tmp_path), "<tmp>")
+    assert "COVERAGE" in text and not CYR.search(text), text

@@ -42,3 +42,7 @@ jobs:
       - run: python -m pytest -q
         env:
           PYTHONUTF8: "1"
+      # pyproject разрешает mcp>=1.20: сервер и тесты должны работать и на SDK 1.x.
+      - name: MCP SDK 1.x
+        if: matrix.python == '3.10'
+        run: pip install "mcp<2" && python -m pytest -q tests/test_mcp_server.py

@@ -102,34 +102,3 @@ def render(sel: Selection, *, title: str = "", frame_w: int = 0, frame_h: int = 
     head = L("ОТЧЕТ ПОКРЫТИЯ", "COVERAGE REPORT") + (f" · {title}" if title else "")
     body = coverage_lines(sel, frame_w=frame_w, frame_h=frame_h)
     return "\n".join([head, "─" * len(head), *body])
-
-
-def compare(before: list[float], after: Selection, duration: float, *,
-            label_before: str = "наивный порог сцен", label_after: str = "frameproof") -> str:
-    """Таблица «до/после» на одном и том же материале."""
-
-    def stats(times: list[float]) -> tuple[int, float, float]:
-        if not times:
-            return 0, duration, duration
-        edges = [0.0] + sorted(times) + [duration]
-        gaps = [b - a for a, b in zip(edges, edges[1:])]
-        return len(times), max(gaps), sum(g for g in gaps if g > 30.0)
-
-    n_b, max_b, blind_b = stats(before)
-    n_a, max_a, blind_a = stats(after.times)
-
-    rows = [
-        ("кадров", f"{n_b}", f"{n_a}"),
-        ("максимальный разрыв", f"{max_b:.0f} с", f"{max_a:.0f} с"),
-        ("в зонах >30 с без кадра", f"{blind_b:.0f} с ({blind_b / duration * 100:.0f} %)",
-         f"{blind_a:.0f} с ({blind_a / duration * 100:.0f} %)"),
-    ]
-    w0 = max(len(r[0]) for r in rows)
-    w1 = max(len(label_before), max(len(r[1]) for r in rows))
-    w2 = max(len(label_after), max(len(r[2]) for r in rows))
-    out = [
-        f"{'':<{w0}}  {label_before:<{w1}}  {label_after:<{w2}}",
-        f"{'':─<{w0}}  {'':─<{w1}}  {'':─<{w2}}",
-    ]
-    out += [f"{a:<{w0}}  {b:<{w1}}  {c:<{w2}}" for a, b, c in rows]
-    return "\n".join(out)

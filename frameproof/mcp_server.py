@@ -61,6 +61,35 @@ _IMG = re.compile(r"(?:^\[[^\]]+\]\s+|:\s)(.+?\.(?:jpe?g|png))\s{2}\(", re.M)
 #: перемешивали вывод, а текст мог уйти в настоящий stdout, то есть в канал протокола.
 _LOCK = threading.Lock()
 
+#: Подсказки CLI («frameproof frames --at 4:12 --out ...») агенту в MCP не нужны:
+#: у него есть инструменты с теми же именами. Переписываем их на инструменты.
+_HINTS = [
+    (re.compile(r"frameproof frames --at (\S+) --out .+$", re.M), r'frameproof_frames (at="\1")'),
+    (re.compile(r"frameproof frames --ids (\S+) --out .+$", re.M), r'frameproof_frames (ids="\1")'),
+    (re.compile(r"frameproof report --out .+$", re.M), "frameproof_report"),
+]
+
+
+def _mcp_hints(text: str) -> str:
+    for pattern, repl in _HINTS:
+        text = pattern.sub(repl, text)
+    return text
+
+
+def _gui_path() -> None:
+    """Приложение из Dock получает урезанный PATH, и ffmpeg из Homebrew не находится.
+
+    Дописываем привычные каталоги в конец PATH: то, что уже нашлось, остается первым.
+    """
+    if os.name == "nt":
+        return
+    have = os.environ.get("PATH", "").split(os.pathsep)
+    extra = [d for d in (os.path.expanduser("~/.local/bin"), "/opt/homebrew/bin",
+                         "/usr/local/bin", "/usr/bin", "/bin")
+             if d not in have and os.path.isdir(d)]
+    if extra:
+        os.environ["PATH"] = os.pathsep.join([p for p in have if p] + extra)
+
 
 def _run(func, **kwargs) -> tuple[int, str]:
     """Вызвать команду CLI и вернуть код и весь ее вывод (stdout + stderr)."""
@@ -172,7 +201,7 @@ def frameproof_report(index_folder: str) -> str:
     """Show the coverage of an index: frames, the longest stretch with no frame, transcript."""
     from .__main__ import cmd_report
 
-    return _run(cmd_report, out=os.path.expanduser(index_folder))[1]
+    return _mcp_hints(_run(cmd_report, out=os.path.expanduser(index_folder))[1])
 
 
 @server.tool()
@@ -180,7 +209,8 @@ def frameproof_search(index_folder: str, query: str, limit: int = 20) -> str:
     """Search the speech and the screen text. Returns lines with timestamps, no images."""
     from .__main__ import cmd_search
 
-    return _run(cmd_search, out=os.path.expanduser(index_folder), query=query, limit=limit)[1]
+    return _mcp_hints(_run(cmd_search, out=os.path.expanduser(index_folder), query=query,
+                           limit=limit)[1])
 
 
 @server.tool()
@@ -201,13 +231,17 @@ def frameproof_frames(index_folder: str, at: str | None = None, ids: str | None 
     result: list = [text]
     if code != 0:
         return result
+    # Отдаем только картинки из папки индекса: путь в выводе мог прийти и из
+    # заметки агента, а через MCP нельзя вынести наружу произвольный файл.
+    root = os.path.realpath(out_dir) + os.sep
     seen: set[str] = set()
     for m in _IMG.finditer(text):
-        path = os.path.abspath(os.path.expanduser(m.group(1).strip()))
-        if path in seen or not os.path.exists(path):
+        path = os.path.realpath(os.path.expanduser(m.group(1).strip()))
+        if path in seen or not path.startswith(root) or not os.path.isfile(path):
             continue
         seen.add(path)
         result.append(Image(path=path))
+    result[0] = _mcp_hints(text)
     return result
 
 
@@ -251,6 +285,7 @@ def frameproof_verify(index_folder: str, answer: str, plan: bool = False, limit:
 
 
 def main() -> int:
+    _gui_path()
     server.run()
     return 0
 

@@ -85,7 +85,8 @@ def test_поиск_кадр_картинкой_и_проверка(index):
     search, frames, verify = asyncio.run(_session(go))
     assert "f0000" in _text(search)
     images = [c for c in frames.content if c.type == "image"]
-    assert len(images) == 1 and images[0].mime_type in ("image/jpeg", "image/jpg")
+    mime = getattr(images[0], "mime_type", None) or getattr(images[0], "mimeType", None)
+    assert len(images) == 1 and mime in ("image/jpeg", "image/jpg")
     # Кадр выдан через MCP, значит записан в журнал: verify не ругается NEVER_OPENED.
     out = _text(verify)
     assert "✓ [0:10 / f0000]" in out and "NEVER_OPENED" not in out
@@ -172,3 +173,27 @@ def test_кадр_с_пробелом_в_пути(tmp_path):
 
     r = asyncio.run(_session(go))
     assert len([c for c in r.content if c.type == "image"]) == 1, _text(r)
+
+
+def test_кадры_только_из_папки_индекса(index, tmp_path):
+    """Путь в заметке агента не превращается в выданную картинку."""
+    import shutil
+
+    outside = tmp_path / "outside_secret.jpg"
+    shutil.copy(os.path.join(index, "frames", "f0000.jpg"), outside)
+
+    async def go(s):
+        await s.call_tool("frameproof_caption", {
+            "index_folder": index, "frame_id": "f0000", "text": f"{outside}  (x)"})
+        return await s.call_tool("frameproof_frames", {"index_folder": index, "ids": "f0000"})
+
+    r = asyncio.run(_session(go))
+    assert len([c for c in r.content if c.type == "image"]) == 1, _text(r)
+
+
+def test_подсказки_ведут_на_инструменты(index):
+    async def go(s):
+        return await s.call_tool("frameproof_search", {"index_folder": index, "query": "pricing"})
+
+    out = _text(asyncio.run(_session(go)))
+    assert "frameproof_frames (at=" in out and "--out" not in out, out

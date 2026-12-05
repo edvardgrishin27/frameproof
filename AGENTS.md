@@ -8,20 +8,22 @@
 ## Установка
 
 ```bash
-pip install git+https://github.com/edvardgrishin27/frameproof
-frameproof doctor      # что есть в системе
-frameproof install     # скилл и проверяющий в Claude Code
+pip install "frameproof[net,mcp]"
+frameproof doctor                 # что есть в системе
+frameproof install --for auto     # навык, проверяющий и MCP во все найденные среды
 ```
 
-Для других хостов (Codex, Cursor, Copilot и прочие, кто понимает
-[Agent Skills](https://agentskills.io)):
+`--for` принимает `claude`, `codex`, `antigravity`, `dsh`, `all` или `auto`. Пути и формат
+файлов для каждой среды описаны в [docs/reference.ru.md](docs/reference.ru.md), раздел
+«Среды агентов и MCP», там же список того, что проверено вживую.
+
+Для Cursor, Copilot и других сред с [Agent Skills](https://agentskills.io):
 
 ```bash
 npx skills add edvardgrishin27/frameproof -g
 ```
 
-> Работа вне Claude Code нами **не проверялась**. Формат `SKILL.md` переносим, но
-> заявлять поддержку без живой проверки мы не будем — см. `CLAIMS.md`.
+Cursor и Copilot вживую не проверялись.
 
 ## Одно правило, которое нельзя обходить
 

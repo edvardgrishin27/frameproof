@@ -133,7 +133,7 @@ def _build(cache_dir: str, errors: list[str] | None = None) -> str | None:
         tmp_bin = os.path.join(tmp, _BIN_NAME)
         proc = subprocess.run(
             ["swiftc", "-O", "-o", tmp_bin, src],
-            capture_output=True, text=True,
+            capture_output=True, text=True, stdin=subprocess.DEVNULL,
         )
         if proc.returncode == 0 and os.path.exists(tmp_bin):
             shutil.copy2(tmp_bin, binary + ".part")

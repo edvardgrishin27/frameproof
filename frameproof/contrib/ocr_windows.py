@@ -22,6 +22,12 @@ from __future__ import annotations
 import asyncio
 import sys
 
+try:  # сообщения на языке вывода frameproof; без пакета остается английский
+    from frameproof.i18n import L
+except ImportError:  # pragma: no cover
+    def L(ru: str, en: str) -> str:
+        return en
+
 
 def _язык() -> str:
     """Языки распознавания. Русский первым: у frameproof аудитория русская."""
@@ -35,7 +41,8 @@ async def _распознать(путь: str) -> str:
         from winsdk.windows.media.ocr import OcrEngine
         from winsdk.windows.storage import FileAccessMode, StorageFile
     except ImportError:
-        print("нужен пакет winsdk: pip install winsdk", file=sys.stderr)
+        print(L("нужен пакет winsdk: pip install winsdk",
+                "the winsdk package is required: pip install winsdk"), file=sys.stderr)
         raise SystemExit(2)
 
     файл = await StorageFile.get_file_from_path_async(путь)
@@ -47,8 +54,10 @@ async def _распознать(путь: str) -> str:
     if движок is None:                      # нужного языкового пакета нет
         движок = OcrEngine.try_create_from_user_profile_languages()
     if движок is None:
-        print("Windows.Media.Ocr недоступен: не установлено ни одного языка "
-              "распознавания. Параметры, Время и язык, Язык и регион", file=sys.stderr)
+        print(L("Windows.Media.Ocr недоступен: не установлено ни одного языка "
+                "распознавания. Параметры, Время и язык, Язык и регион",
+                "Windows.Media.Ocr is not available: no recognition language is installed. "
+                "Settings, Time & language, Language & region"), file=sys.stderr)
         raise SystemExit(3)
 
     результат = await движок.recognize_async(картинка)

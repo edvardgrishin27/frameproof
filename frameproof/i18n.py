@@ -80,7 +80,8 @@ def _mac_locale() -> str | None:
 
         try:
             got = subprocess.run(["defaults", "read", "-g", "AppleLocale"],
-                                 capture_output=True, text=True, timeout=2)
+                                 capture_output=True, text=True, timeout=2,
+                                 stdin=subprocess.DEVNULL)
             _mac_cache.append(got.stdout.strip() or None)
         except (OSError, subprocess.SubprocessError):
             _mac_cache.append(None)

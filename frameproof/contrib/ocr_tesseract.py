@@ -23,14 +23,22 @@ import shutil
 import subprocess
 import sys
 
+try:  # сообщения на языке вывода frameproof; без пакета остается английский
+    from frameproof.i18n import L
+except ImportError:  # pragma: no cover
+    def L(ru: str, en: str) -> str:
+        return en
+
 ЯЗЫК = os.environ.get("FRAMEPROOF_OCR_LANG", "rus+eng")
 
 
 def main(пути: list[str]) -> int:
     бинарь = shutil.which("tesseract")
     if not бинарь:
-        print("tesseract не найден в PATH. Debian: apt install tesseract-ocr "
-              "tesseract-ocr-rus · macOS: brew install tesseract tesseract-lang",
+        print(L("tesseract не найден в PATH. Debian: apt install tesseract-ocr "
+                "tesseract-ocr-rus · macOS: brew install tesseract tesseract-lang",
+                "tesseract is not in PATH. Debian: apt install tesseract-ocr "
+                "tesseract-ocr-rus · macOS: brew install tesseract tesseract-lang"),
               file=sys.stderr)
         return 2
 
@@ -41,7 +49,8 @@ def main(пути: list[str]) -> int:
                 capture_output=True, timeout=60,
             )
         except subprocess.TimeoutExpired:
-            print(f"{путь}: tesseract не уложился в минуту", file=sys.stderr)
+            print(f"{путь}: " + L("tesseract не уложился в минуту",
+                                  "tesseract did not finish in one minute"), file=sys.stderr)
             continue
         if r.returncode != 0:
             # чаще всего это отсутствующий языковой пакет — говорим прямо

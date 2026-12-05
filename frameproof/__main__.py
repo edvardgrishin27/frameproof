@@ -576,21 +576,43 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def _pre_lang(argv: list[str]) -> None:
-    """--ui-lang читается до сборки парсера: от языка зависят тексты справки."""
+def _pre_lang(argv: list[str]) -> list[str]:
+    """--ui-lang читается до сборки парсера: от языка зависят тексты справки.
+
+    Флаг убирается из argv, поэтому он работает в любом месте команды, и до
+    подкоманды, и после нее. Все после `--` не трогаем: это уже аргументы.
+    """
     from . import i18n
 
-    for n, a in enumerate(argv):
+    rest: list[str] = []
+    n = 0
+    while n < len(argv):
+        a = argv[n]
+        if a == "--":
+            rest += argv[n:]
+            break
         if a == "--ui-lang" and n + 1 < len(argv):
-            i18n.set_lang(argv[n + 1] if argv[n + 1] in i18n.SUPPORTED else None)
-        elif a.startswith("--ui-lang="):
+            value = argv[n + 1]
+            if value not in i18n.SUPPORTED:
+                raise SystemExit(f"--ui-lang: ru | en ({value!r})")
+            i18n.set_lang(value)
+            n += 2
+            continue
+        if a.startswith("--ui-lang="):
             value = a.split("=", 1)[1]
-            i18n.set_lang(value if value in i18n.SUPPORTED else None)
+            if value not in i18n.SUPPORTED:
+                raise SystemExit(f"--ui-lang: ru | en ({value!r})")
+            i18n.set_lang(value)
+            n += 1
+            continue
+        rest.append(a)
+        n += 1
+    return rest
 
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    _pre_lang(argv)
+    argv = _pre_lang(argv)
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)
