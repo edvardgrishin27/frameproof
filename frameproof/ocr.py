@@ -42,6 +42,14 @@ import Vision
 import AppKit
 
 let args = CommandLine.arguments.dropFirst()
+// Языки: FRAMEPROOF_OCR_LANG в виде BCP-47 через запятую (например zh-Hans,en-US),
+// иначе русский и английский.
+var langs = ["ru-RU", "en-US"]
+if let v = ProcessInfo.processInfo.environment["FRAMEPROOF_OCR_LANG"], !v.isEmpty {
+    let parts = v.split(whereSeparator: { $0 == "," || $0 == "+" })
+        .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    if !parts.isEmpty { langs = parts }
+}
 for path in args {
     guard let img = NSImage(contentsOfFile: path),
           let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
@@ -53,7 +61,7 @@ for path in args {
     // Критично для кода: иначе языковая модель «исправит» команды и
     // идентификаторы в обычные слова.
     req.usesLanguageCorrection = false
-    req.recognitionLanguages = ["ru-RU", "en-US"]
+    req.recognitionLanguages = langs
     let handler = VNImageRequestHandler(cgImage: cg, options: [:])
     try? handler.perform([req])
     let lines = (req.results ?? []).compactMap { $0.topCandidates(1).first?.string }

@@ -53,10 +53,10 @@ stretches with no frame. The last lines of the output give:
   line of your answer (step 5);
 - the index folder. Use it as `--out` in all other commands.
 
-`--ocr` reads the text on the frames (built in on macOS, offline). Then commands, file
-names and URLs on the screen are found by search, with no images. On Linux:
-`--ocr-command "python3 -m frameproof.contrib.ocr_tesseract"`; on Windows:
-`--ocr-command "python -m frameproof.contrib.ocr_windows"`.
+`--ocr` reads the text on the frames, offline: Apple Vision on macOS, Windows.Media.Ocr
+on Windows, tesseract on Linux if it is installed. Then commands, file names and URLs on
+the screen are found by search, with no images. If the index output says that there is no
+text recognizer, tell the person to run `frameproof doctor`.
 
 Useful flags: `--max-gap 10` (denser coverage), `--max-frames 400` (long video),
 `--lang en` (speech language if there are no subtitles), `--from 40:00 --to 55:00`

@@ -132,7 +132,7 @@ MCP-сервер нужен там, где агент не умеет сам о�
 | Как выбирает кадры по умолчанию | при заметной смене картинки и не реже раза в 15 с | по смене сцены, до 100 кадров [док](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md#detail-and-focus) | по смене сцены, без дублей [док](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
 | Самый длинный участок без кадра, скринкаст 38:32 | 🔬 0:14 | 🔬 20:51 | 🔬 2:23 |
 | Проверка ссылок на кадр в ответе | есть, `verify`, 11 кодов | нет | нет |
-| Текст с экрана (OCR) | есть, на macOS из коробки | нет, совет поднять разрешение [док](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md) | нет в бесплатной версии, есть в платной [док](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
+| Текст с экрана (OCR) | есть: встроенный на macOS и Windows, на Linux через tesseract | нет, совет поднять разрешение [док](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md) | нет в бесплатной версии, есть в платной [док](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
 | Видео остается на компьютере | всегда | в режиме `local`; с ключом Gemini видео уходит в Google [док](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md#choose-an-engine) | да [док](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
 | MCP-сервер | есть, `frameproof mcp` | нет | есть [док](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md#mcp-server-claude-desktop--cursor--any-mcp-client) |
 | Поиск по всем просмотренным видео | нет | нет | есть, `crv-ask` [док](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md#memory--ask-across-everything-youve-watched) |
@@ -172,8 +172,9 @@ Antigravity и DeepSeek Harness навык ставится копией.
   Debian и Ubuntu.
 - **YouTube** требует JS-рантайм: `deno`, `node`, `bun` или `quickjs`, любой. Проверка:
   `frameproof doctor`, строка JS.
-- **Текст с экрана** (`--ocr`): на macOS работает из коробки, на Windows и Linux подключается
-  одним флагом, см. [справочник](docs/reference.ru.md#kinescope-и-работа-вне-мака).
+- **Текст с экрана** (`--ocr`): на macOS (Apple Vision) и Windows (Windows.Media.Ocr)
+  работает из коробки. На Linux поставьте tesseract: `sudo apt install tesseract-ocr
+  tesseract-ocr-rus`. Какой движок нашелся, показывает `frameproof doctor`.
 
 Другие среды, которые понимают формат навыка (Cursor, Copilot): `npx skills add
 edvardgrishin27/frameproof -g`. Их мы вживую не проверяли.

@@ -97,9 +97,18 @@ def _картинка_с_текстом(path: str) -> None:
     img.save(path)
 
 
-def test_живое_распознавание(tmp_path):
-    """Настоящий движок этой системы читает крупный текст на картинке."""
+@pytest.mark.parametrize("lang_env", ["", "en"])
+def test_живое_распознавание(tmp_path, monkeypatch, lang_env):
+    """Настоящий движок этой системы читает крупный текст на картинке.
+
+    Второй прогон задает язык через FRAMEPROOF_OCR_LANG в формате своего движка.
+    """
     name = ocr.engine()
+    if lang_env:
+        if name is None:
+            pytest.skip("на этой системе нет распознавателя")
+        monkeypatch.setenv("FRAMEPROOF_OCR_LANG",
+                           {"vision": "en-US", "windows": "en-US", "tesseract": "eng"}[name])
     if name is None:
         pytest.skip("на этой системе нет распознавателя")
     img = str(tmp_path / "text.png")

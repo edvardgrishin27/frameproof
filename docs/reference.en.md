@@ -276,27 +276,41 @@ not an anonymous download, so keep a separate one for it.
 
 ## Off the Mac
 
-Two places grew up on a MacBook: text recognition went through Apple Vision, and local
-transcription through mlx-whisper on Apple Silicon. Both doors now open outward, with
-the core untouched.
+`--ocr` selects the text recognizer itself. `frameproof doctor` shows which one it found.
+
+| System | Engine | What you install |
+|---|---|---|
+| macOS | Apple Vision | nothing; `swiftc` comes with Xcode Command Line Tools (`xcode-select --install`) |
+| Windows 10 and 11 | Windows.Media.Ocr, part of Windows | nothing; the pywinrt packages are installed with FrameProof |
+| Linux, or macOS without Xcode | tesseract | `sudo apt install tesseract-ocr tesseract-ocr-rus` (Debian, Ubuntu) |
+
+All three work offline and send nothing to the network.
+
+- **Windows** uses the Russian recognition language if it is installed (it also reads
+  Latin text), else the languages of your profile. To add a language: Settings, Time &
+  language, Language & region.
+- **tesseract** uses `rus+eng` if these languages are installed, else the first installed
+  language. FrameProof gives it a copy of the frame that is at least 2560 px wide and
+  removes words with a confidence below 60. On 7 frames of a screencast, these two
+  settings gave 0.64 of the words that Apple Vision found, with 30 extra words; without them,
+  0.55 with 150 extra words. tesseract is slower: approximately 1 to 2 seconds for each frame
+  on each CPU core.
+- To select the language: `FRAMEPROOF_OCR_LANG` (for example `ru`, `en-US` on Windows,
+  `rus+eng` for tesseract).
+
+Your own recognizer, or your own subtitles instead of transcription:
 
 ```bash
-# Windows: built-in Windows.Media.Ocr (pip install winsdk)
-frameproof index video.mp4 --ocr --ocr-command "python frameproof/contrib/ocr_windows.py"
-
-# Linux: tesseract (apt install tesseract-ocr)
-frameproof index video.mp4 --ocr --ocr-command "python frameproof/contrib/ocr_tesseract.py"
-
 # your own recognizer: takes image paths, prints "path<TAB>text"
+frameproof index video.mp4 --ocr --ocr-command "my-ocr --fast"
 
-# your own subtitles instead of transcription — .vtt, .srt or .json3
+# your own subtitles instead of transcription: .vtt, .srt or .json3
 frameproof index video.mp4 --subs speech.srt
 ```
 
-`--ocr-command` is the same contract the internal Swift binary already speaks, simply
-exposed. On Windows 10 and 11 the built-in offline `Windows.Media.Ocr` fits it directly:
-no keys, no install. Reply in UTF-8; a system-ANSI reply is accepted too, but UTF-8 is
-the contract.
+`--ocr-command` uses the same contract as the built-in recognizers in
+`frameproof/contrib/`. Reply in UTF-8; a reply in the system ANSI encoding is also
+accepted.
 
 On resolution. Display frames are scaled down to `--width` (1280 is a token-cost
 decision), and small interface text does not survive that: the same frame of a GitHub

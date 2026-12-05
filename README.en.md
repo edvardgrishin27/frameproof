@@ -136,7 +136,7 @@ README at the commit we checked.
 | How it selects frames by default | at each clear change on the screen, and at least every 15 s | at scene changes, up to 100 frames [doc](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md#detail-and-focus) | at scene changes, without duplicates [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
 | Longest stretch with no frame, 38:32 screencast | 🔬 0:14 | 🔬 20:51 | 🔬 2:23 |
 | Checks the frame references in the answer | yes, `verify`, 11 codes | no | no |
-| Screen text (OCR) | yes, built in on macOS | no, the docs suggest a higher resolution [doc](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md) | not in the free version, yes in the paid one [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
+| Screen text (OCR) | yes: built in on macOS and Windows, tesseract on Linux | no, the docs suggest a higher resolution [doc](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md) | not in the free version, yes in the paid one [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
 | The video stays on your computer | always | in `local` mode; with a Gemini key, the video goes to Google [doc](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md#choose-an-engine) | yes [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
 | MCP server | yes, `frameproof mcp` | no | yes [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md#mcp-server-claude-desktop--cursor--any-mcp-client) |
 | Search across all watched videos | no | no | yes, `crv-ask` [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md#memory--ask-across-everything-youve-watched) |
@@ -177,9 +177,9 @@ Antigravity and DeepSeek Harness get a copy of the skill.
   Debian and Ubuntu.
 - **YouTube** needs a JavaScript runtime: `deno`, `node`, `bun` or `quickjs`. To check it,
   run `frameproof doctor` and read the JS line.
-- **Screen text** (`--ocr`) works on macOS without setup. On Windows and Linux, you add it
-  with one flag. See the
-  [reference](https://github.com/edvardgrishin27/frameproof/blob/v0.9.0/docs/reference.en.md#off-the-mac).
+- **Screen text** (`--ocr`) works without setup on macOS (Apple Vision) and Windows
+  (Windows.Media.Ocr). On Linux, install tesseract: `sudo apt install tesseract-ocr`.
+  To see which engine FrameProof found, run `frameproof doctor`.
 
 Other agents that read the skill format (Cursor, Copilot):
 `npx skills add edvardgrishin27/frameproof -g`. We did not test them live.

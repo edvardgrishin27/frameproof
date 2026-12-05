@@ -302,33 +302,39 @@ frameproof index "https://kinescope.io/embed/<id>" --ocr
 чтобы не бросить вас на половине закачки: для расшифровки нужен `mp4decrypt` из Bento4,
 отдельный бинарник, которого я не поставляю.
 
-Два места выросли на маке: распознавание текста шло через Apple Vision, локальная
-расшифровка через mlx-whisper на Apple Silicon. Обе двери открыты наружу, ядро при этом
-трогать не надо:
+`--ocr` сам выбирает распознаватель текста. Какой нашелся, показывает `frameproof doctor`.
+
+| Система | Движок | Что ставить |
+|---|---|---|
+| macOS | Apple Vision | ничего; `swiftc` идет с Xcode Command Line Tools (`xcode-select --install`) |
+| Windows 10 и 11 | Windows.Media.Ocr, часть самой Windows | ничего; пакеты pywinrt ставятся вместе с FrameProof |
+| Linux или macOS без Xcode | tesseract | `sudo apt install tesseract-ocr tesseract-ocr-rus` (Debian, Ubuntu) |
+
+Все три работают офлайн и ничего не отправляют в сеть.
+
+- **Windows** берет русский язык распознавания, если он установлен (он читает и латиницу),
+  иначе языки профиля. Добавить язык: Параметры, Время и язык, Язык и регион.
+- **tesseract** берет `rus+eng`, если эти языки установлены, иначе первый установленный.
+  FrameProof дает ему копию кадра шириной не меньше 2560 px и выбрасывает слова с
+  уверенностью ниже 60. На 7 кадрах скринкаста эти две настройки дали 0.64 слов, которые
+  нашел Apple Vision, и 30 лишних слов; без них 0.55 и 150 лишних. tesseract медленнее:
+  примерно 1-2 секунды на кадр на каждое ядро процессора.
+- Выбрать язык вручную: `FRAMEPROOF_OCR_LANG` (например `ru` или `en-US` на Windows,
+  `rus+eng` для tesseract).
+
+Свой распознаватель или готовые субтитры вместо расшифровки:
 
 ```bash
-# Windows: встроенный движок системы, ключей и установки не нужно
-pip install winsdk
-frameproof index video.mp4 --ocr --ocr-command "python frameproof/contrib/ocr_windows.py"
-
-# Linux и все остальные: tesseract
-# Debian: sudo apt install tesseract-ocr tesseract-ocr-rus
-# macOS:  brew install tesseract tesseract-lang
-frameproof index video.mp4 --ocr --ocr-command "python frameproof/contrib/ocr_tesseract.py"
+# свой распознаватель: получает пути к картинкам, печатает «путь<TAB>текст»
+frameproof index video.mp4 --ocr --ocr-command "my-ocr --fast"
 
 # готовые субтитры вместо расшифровки: .vtt, .srt или .json3
 frameproof index video.mp4 --subs речь.srt
 ```
 
-Оба скрипта едут внутри пакета, в `frameproof/contrib/`, и после `pip install` уже на месте. Оба написаны под один договор:
-получают пути к картинкам аргументами, печатают строки `путь<TAB>текст`. Свой
-распознаватель пишется по тому же договору, он же используется внутренним
-свифтовым бинарником на маке.
-
-`--ocr-command` это тот же договор, по которому работает внутренний свифтовый бинарник,
-просто вынесенный наружу. Под него без переделок ложится встроенный офлайновый
-`Windows.Media.Ocr` в Windows 10 и 11: ни ключей, ни установки. Отвечать надо в UTF-8,
-системная ANSI-кодировка тоже примется, но договор это UTF-8.
+`--ocr-command` работает по тому же договору, что и встроенные распознаватели в
+`frameproof/contrib/`. Отвечать надо в UTF-8, ответ в системной кодировке ANSI тоже
+примется.
 
 ## Что умеет
 

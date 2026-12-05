@@ -39,7 +39,7 @@ jobs:
         if: runner.os == 'Windows'
         run: choco install ffmpeg --no-progress -y
       - run: pip install -e ".[dev]"
-      - run: python -m pytest -q
+      - run: python -m pytest -q -rs
         env:
           PYTHONUTF8: "1"
       # pyproject разрешает mcp>=1.30: сервер и тесты должны работать и на SDK 1.x.
