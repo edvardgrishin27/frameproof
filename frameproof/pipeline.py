@@ -264,8 +264,15 @@ def cmd_index(args: argparse.Namespace) -> int:
     if args.ocr:
         from . import ocr as ocr_mod
 
-        if ocr_mod.available(args.ocr_command):
-            print(L("распознаю текст на кадрах...", "reading the text on the frames..."), file=sys.stderr)
+        name = ocr_mod.engine(args.ocr_command)
+        if name:
+            print(L(f"распознаю текст на кадрах ({ocr_mod.ENGINE_NAMES[name]})...",
+                    f"reading the text on the frames ({ocr_mod.ENGINE_NAMES[name]})..."), file=sys.stderr)
+        else:
+            print(L("⚠ --ocr: распознавателя нет, текст с экрана не читается. "
+                    "Linux: apt install tesseract-ocr tesseract-ocr-rus. Подробности: frameproof doctor",
+                    "⚠ --ocr: no text recognizer, the screen text is not read. "
+                    "Linux: apt install tesseract-ocr. Details: frameproof doctor"), file=sys.stderr)
 
     index = write(
         out_dir,
@@ -287,7 +294,8 @@ def cmd_index(args: argparse.Namespace) -> int:
         # Показываем ужатый кадр, распознаём крупный. Ширина показа выбрана по цене
         # токенов, и распознаванию она только мешает: мелкий интерфейс на 1280 не
         # читается. Крупная копия живёт до конца распознавания и удаляется.
-        ocr_width = args.ocr_width if args.ocr_width > 0 else (info.width or args.width)
+        ocr_width = args.ocr_width if args.ocr_width > 0 else ocr_mod.ocr_width(
+            ocr_mod.engine(args.ocr_command), info.width or args.width)
         images, big_dir = None, None
         if ocr_width > args.width and ocr_mod.available(args.ocr_command):
             big_dir = tempfile.mkdtemp(prefix="frameproof-ocr-")

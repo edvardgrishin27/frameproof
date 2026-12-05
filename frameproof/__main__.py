@@ -333,6 +333,12 @@ def cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def _tess_langs() -> str:
+    from .ocr import contrib_module
+
+    return contrib_module("ocr_tesseract").languages() or "?"
+
+
 def cmd_doctor(_: argparse.Namespace) -> int:
     import shutil
 
@@ -378,10 +384,17 @@ def cmd_doctor(_: argparse.Namespace) -> int:
              L("нет бинаря: расшифровка вне Apple Silicon недоступна (pip install -U openai-whisper)",
                "no binary: transcription outside Apple Silicon is not available (pip install -U openai-whisper)")))
     from . import ocr as ocr_mod
-    print(f"  {'✓' if ocr_mod.available() else '·'} Apple Vision OCR "
-          + (L("доступен", "available") if ocr_mod.available()
-             else L("нет swiftc: --ocr без --ocr-command пропустится",
-                    "no swiftc: --ocr without --ocr-command is skipped")))
+    name = ocr_mod.engine()
+    if name:
+        print(f"  ✓ OCR          {ocr_mod.ENGINE_NAMES[name]}"
+              + (L(" (языки: " + _tess_langs() + ")", " (languages: " + _tess_langs() + ")")
+                 if name == "tesseract" else ""))
+    else:
+        print("  · OCR          " + L(
+            "распознавателя нет, --ocr пропустится. macOS: xcode-select --install; "
+            "Windows: pip install -U frameproof; Linux: apt install tesseract-ocr tesseract-ocr-rus",
+            "no text recognizer, --ocr is skipped. macOS: xcode-select --install; "
+            "Windows: pip install -U frameproof; Linux: apt install tesseract-ocr"))
     from .install import detect_hosts
     hosts = detect_hosts()
     print("  " + L("среды агентов: ", "agent hosts: ")

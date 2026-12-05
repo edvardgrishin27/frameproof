@@ -11,8 +11,10 @@
 Зато два других выигрыша реальные: вопрос «в какой момент появилась команда npm install»
 решается грепом без единой картинки, и кадры без текста можно вообще не предлагать модели.
 
-Требуется macOS со swiftc (идёт с Xcode Command Line Tools). На других системах молча
-возвращаем None — инструмент работает и без OCR.
+Движок выбирается сам (`engine()`): на macOS это Apple Vision через swiftc (идет с Xcode
+Command Line Tools), на Windows встроенный в систему Windows.Media.Ocr через пакеты
+pywinrt (ставятся вместе с frameproof только на Windows), на Linux и везде, где первых двух
+нет, tesseract, если он установлен. Нет ни одного: инструмент работает и без OCR.
 
 Чужой распознаватель подключается через `--ocr-command`: программа получает пути к
 картинкам аргументами и отвечает строками `путь<TAB>текст`. Это тот же договор, по
@@ -23,7 +25,8 @@
 
 from __future__ import annotations
 
-from .i18n import L
+from .i18n import L, lang
+import importlib.util
 import locale
 import os
 import shlex
@@ -76,11 +79,84 @@ def binary_cache_dir() -> str:
     return os.path.join(base, ".cache")
 
 
-def available(command: str | None = None) -> bool:
+#: Встроенные распознаватели из contrib/: запускаются тем же Python, что и frameproof.
+_CONTRIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "contrib")
+
+ENGINE_NAMES = {
+    "vision": "Apple Vision",
+    "windows": "Windows.Media.Ocr",
+    "tesseract": "tesseract",
+    "command": "--ocr-command",
+}
+
+
+def _winrt_ok() -> bool:
+    """Есть ли проекция Windows.Media.Ocr (pywinrt; старый winsdk тоже подходит)."""
+    if not sys.platform.startswith("win"):
+        return False
+    for mod in ("winrt.windows.media.ocr", "winsdk.windows.media.ocr"):
+        try:
+            if importlib.util.find_spec(mod) is not None:
+                return True
+        except (ImportError, ValueError):
+            continue
+    return False
+
+
+def engine(command: str | None = None) -> str | None:
+    """Какой распознаватель сработает: vision, windows, tesseract, command или None."""
     if command:
         parts = split_command(command)
-        return bool(parts) and shutil.which(parts[0]) is not None
-    return shutil.which("swiftc") is not None
+        return "command" if parts and shutil.which(parts[0]) else None
+    # swiftc бывает и на Linux, но Vision есть только в macOS.
+    if sys.platform == "darwin" and shutil.which("swiftc"):
+        return "vision"
+    if _winrt_ok():
+        return "windows"
+    if shutil.which("tesseract"):
+        return "tesseract"
+    return None
+
+
+def available(command: str | None = None) -> bool:
+    return engine(command) is not None
+
+
+def ocr_width(name: str | None, source_width: int) -> int:
+    """Ширина копии кадра для распознавания.
+
+    Vision и Windows.Media.Ocr читают мелкий текст с исходного разрешения. Tesseract
+    нет: на замере по 7 кадрам скринкаста увеличение 1280 до 2560 подняло долю слов,
+    совпавших с Apple Vision, с 0.55 до 0.69. Поэтому для него кадр не уже 2560.
+    """
+    if name == "tesseract":
+        return max(source_width, 2560)
+    return source_width
+
+
+def contrib_module(name: str):
+    """Загрузить распознаватель из contrib/ как модуль: он лежит в пакете файлом."""
+    spec = importlib.util.spec_from_file_location(f"frameproof_contrib_{name}",
+                                                  os.path.join(_CONTRIB, name + ".py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _argv(name: str, command: str | None, cache_dir: str,
+          errors: list[str] | None) -> list[str] | None:
+    if name == "command":
+        return split_command(command or "")
+    if name == "vision":
+        binary = _build(cache_dir, errors)
+        if binary:
+            return [binary]
+        # Xcode сломан или swiftc не собрал: пробуем tesseract, если он есть.
+        if shutil.which("tesseract"):
+            return _argv("tesseract", None, cache_dir, errors)
+        return None
+    script = {"windows": "ocr_windows.py", "tesseract": "ocr_tesseract.py"}[name]
+    return [sys.executable, os.path.join(_CONTRIB, script)]
 
 
 def split_command(command: str) -> list[str]:
@@ -116,7 +192,7 @@ def _decode(raw: bytes) -> str:
 
 
 def _build(cache_dir: str, errors: list[str] | None = None) -> str | None:
-    if not available():
+    if sys.platform != "darwin" or not shutil.which("swiftc"):
         return None
     os.makedirs(cache_dir, exist_ok=True)
     # Имя с отпечатком исходника: новая версия распознавателя не возьмёт старый бинарь.
@@ -151,15 +227,14 @@ def recognize(paths: list[str], *, cache_dir: str, command: str | None = None,
     """Путь к кадру -> распознанный текст. Пустой словарь, если OCR недоступен."""
     if not paths:
         return {}
-    if command:
-        argv = split_command(command)
-        if not argv:
-            return {}
-    else:
-        binary = _build(cache_dir, errors)
-        if not binary:
-            return {}
-        argv = [binary]
+    name = engine(command)
+    if name is None:
+        return {}
+    argv = _argv(name, command, cache_dir, errors)
+    if not argv:
+        return {}
+    # Встроенные распознаватели пишут сообщения на языке frameproof и в UTF-8.
+    env = dict(os.environ, FRAMEPROOF_LANG=lang(), PYTHONIOENCODING="utf-8")
 
     out: dict[str, str] = {}
     # Партиями, чтобы не упереться в лимит длины командной строки.
@@ -169,7 +244,7 @@ def recognize(paths: list[str], *, cache_dir: str, command: str | None = None,
         # ANSI и UTF-8 молча превращается в кашу.
         try:
             proc = subprocess.run([*argv, *chunk], capture_output=True, timeout=OCR_TIMEOUT,
-                                  stdin=subprocess.DEVNULL)
+                                  stdin=subprocess.DEVNULL, env=env)
         except subprocess.TimeoutExpired:
             if errors is not None:
                 errors.append(L(f"партия из {len(chunk)} кадров не уложилась в {OCR_TIMEOUT} с",

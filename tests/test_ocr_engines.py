@@ -1,0 +1,153 @@
+"""Встроенный OCR: выбор движка на каждой системе и живое распознавание.
+
+Живые тесты идут там, где движок есть: tesseract на Linux в CI, Windows.Media.Ocr на
+Windows в CI, Apple Vision на macOS. Без движка тест пропускается, а не зеленеет зря.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import sys
+
+import pytest
+
+from frameproof import ocr
+
+
+def _fake_which(available: set[str]):
+    return lambda name: f"/usr/bin/{name}" if name in available else None
+
+
+@pytest.mark.parametrize("platform, tools, winrt, want", [
+    ("darwin", {"swiftc", "tesseract"}, False, "vision"),
+    ("darwin", {"tesseract"}, False, "tesseract"),
+    ("linux", {"swiftc", "tesseract"}, False, "tesseract"),  # swiftc без Vision не в счет
+    ("linux", set(), False, None),
+    ("win32", {"tesseract"}, True, "windows"),
+    ("win32", {"tesseract"}, False, "tesseract"),
+])
+def test_выбор_движка(monkeypatch, platform, tools, winrt, want):
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.setattr(shutil, "which", _fake_which(tools))
+    monkeypatch.setattr(ocr, "_winrt_ok", lambda: winrt)
+    assert ocr.engine() == want
+    assert ocr.available() is (want is not None)
+
+
+def test_свой_распознаватель_главнее(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(shutil, "which", _fake_which({"swiftc", "myocr"}))
+    assert ocr.engine("myocr --fast") == "command"
+    assert ocr.engine("nope --fast") is None
+
+
+def test_ширина_копии_для_tesseract():
+    assert ocr.ocr_width("tesseract", 1280) == 2560
+    assert ocr.ocr_width("tesseract", 3840) == 3840
+    assert ocr.ocr_width("vision", 1280) == 1280
+    assert ocr.ocr_width("windows", 1920) == 1920
+
+
+def test_tsv_tesseract_отсекает_мусор():
+    tess = ocr.contrib_module("ocr_tesseract")
+    head = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext"
+    rows = [
+        "5\t1\t1\t1\t1\t1\t0\t0\t1\t1\t96\tnpm",
+        "5\t1\t1\t1\t1\t2\t0\t0\t1\t1\t91\tinstall",
+        "5\t1\t1\t1\t1\t3\t0\t0\t1\t1\t20\tjunk",      # низкая уверенность
+        "5\t1\t1\t1\t1\t4\t0\t0\t1\t1\t95\t—=",        # ни буквы, ни цифры
+        "5\t1\t2\t1\t1\t1\t0\t0\t1\t1\t88\tПрайс",
+        "4\t1\t2\t1\t1\t0\t0\t0\t1\t1\t-1\t",
+    ]
+    assert tess._из_tsv("\n".join([head, *rows])) == "npm install ⏎ Прайс"
+
+
+def test_языки_tesseract(monkeypatch):
+    tess = ocr.contrib_module("ocr_tesseract")
+    monkeypatch.setenv("FRAMEPROOF_OCR_LANG", "deu")
+    assert tess.languages() == "deu"
+    monkeypatch.delenv("FRAMEPROOF_OCR_LANG")
+
+    class R:
+        def __init__(self, out):
+            self.stdout = out.encode()
+
+    import subprocess
+
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: R(
+        'List of available languages in "/x" (3):\neng\nosd\nrus\n'))
+    assert tess.languages("/usr/bin/tesseract") == "rus+eng"
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: R(
+        'List of available languages in "/x" (2):\nosd\nfra\n'))
+    assert tess.languages("/usr/bin/tesseract") == "fra"
+
+
+def _картинка_с_текстом(path: str) -> None:
+    PIL = pytest.importorskip("PIL")  # noqa: F841
+    from PIL import Image, ImageDraw, ImageFont
+
+    img = Image.new("RGB", (1600, 400), "white")
+    d = ImageDraw.Draw(img)
+    try:
+        font = ImageFont.load_default(size=96)
+    except TypeError:  # Pillow < 10.1
+        pytest.skip("Pillow без масштабируемого шрифта по умолчанию")
+    d.text((60, 140), "FRAMEPROOF 2026", fill="black", font=font)
+    img.save(path)
+
+
+def test_живое_распознавание(tmp_path):
+    """Настоящий движок этой системы читает крупный текст на картинке."""
+    name = ocr.engine()
+    if name is None:
+        pytest.skip("на этой системе нет распознавателя")
+    img = str(tmp_path / "text.png")
+    _картинка_с_текстом(img)
+    errors: list[str] = []
+    got = ocr.recognize([img], cache_dir=str(tmp_path / "cache"), errors=errors)
+    if name == "windows" and errors and "language" in " ".join(errors).lower():
+        pytest.skip("в этой Windows нет языка распознавания: " + "; ".join(errors))
+    text = got.get(img, "")
+    assert "FRAMEPROOF" in text.upper().replace(" ", ""), (name, got, errors)
+    assert "2026" in text, (name, got, errors)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="скрипт-заглушка на sh")
+def test_tesseract_без_языка_это_ошибка(tmp_path, monkeypatch):
+    """Не прочиталась ни одна картинка: код 1 и причина, а не тихое «текста нет»."""
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    stub = bindir / "tesseract"
+    stub.write_text('#!/bin/sh\nif [ "$1" = "--list-langs" ]; then echo "List:"; echo eng; exit 0; fi\n'
+                    'echo "Failed loading language" >&2; exit 1\n', encoding="utf-8")
+    stub.chmod(0o755)
+    monkeypatch.setenv("PATH", str(bindir) + os.pathsep + os.environ.get("PATH", ""))
+    monkeypatch.setattr(sys, "platform", "linux")
+    errors: list[str] = []
+    got = ocr.recognize([str(tmp_path / "a.png")], cache_dir=str(tmp_path), errors=errors)
+    assert got == {}
+    assert errors and "Failed loading language" in errors[0], errors
+
+
+def test_index_ocr_и_поиск_по_экрану(tmp_path):
+    """Сквозной путь: index --ocr без --ocr-command, потом search по тексту с экрана."""
+    import subprocess
+
+    if ocr.engine() is None or not shutil.which("ffmpeg"):
+        pytest.skip("нужны распознаватель и ffmpeg")
+    img = str(tmp_path / "slide.png")
+    _картинка_с_текстом(img)
+    video = str(tmp_path / "talk.mp4")
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-loop", "1", "-i", img, "-t", "3",
+                    "-vf", "scale=1280:-2,format=yuv420p", "-r", "10", video], check=True)
+    out = tmp_path / "idx"
+    env = dict(os.environ, FRAMEPROOF_LANG="en", PYTHONIOENCODING="utf-8")
+    r = subprocess.run([sys.executable, "-m", "frameproof", "index", video, "--ocr",
+                        "--out", str(out)], capture_output=True, text=True, env=env,
+                       encoding="utf-8", timeout=300)
+    assert r.returncode == 0, r.stderr
+    assert "reading the text on the frames" in r.stderr, r.stderr
+    s = subprocess.run([sys.executable, "-m", "frameproof", "search", "2026", "--out", str(out)],
+                       capture_output=True, text=True, env=env, encoding="utf-8")
+    assert "screen:" in s.stdout and "2026" in s.stdout, s.stdout + s.stderr

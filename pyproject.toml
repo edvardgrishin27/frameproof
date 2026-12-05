@@ -19,9 +19,21 @@ classifiers = [
   "Topic :: Multimedia :: Video",
 ]
 
-# numpy — единственная обязательная зависимость: сигнал изменения считается по
-# сырым кадрам, в чистом Python это десятки миллионов операций и минуты ожидания.
-dependencies = ["numpy>=1.24"]
+# numpy нужен везде: сигнал изменения считается по сырым кадрам, в чистом Python
+# это десятки миллионов операций и минуты ожидания.
+# Пакеты winrt ставятся только на Windows: это встроенный в систему Windows.Media.Ocr.
+# На macOS текст читает Apple Vision, на Linux tesseract.
+dependencies = [
+    "numpy>=1.24",
+    "winrt-runtime>=3.1; sys_platform == 'win32'",
+    "winrt-Windows.Media.Ocr>=3.1; sys_platform == 'win32'",
+    "winrt-Windows.Globalization>=3.1; sys_platform == 'win32'",
+    "winrt-Windows.Graphics.Imaging>=3.1; sys_platform == 'win32'",
+    "winrt-Windows.Storage>=3.1; sys_platform == 'win32'",
+    "winrt-Windows.Storage.Streams>=3.1; sys_platform == 'win32'",
+    "winrt-Windows.Foundation>=3.1; sys_platform == 'win32'",
+    "winrt-Windows.Foundation.Collections>=3.1; sys_platform == 'win32'",
+]
 
 [project.optional-dependencies]
 # yt-dlp нужен только для ссылок. Локальные файлы работают без него.
@@ -30,7 +42,7 @@ net = ["yt-dlp>=2024.1.1"]
 mlx = ["mlx-whisper>=0.4"]
 # MCP-сервер: `frameproof mcp`. Официальный Python SDK протокола.
 mcp = ["mcp>=1.30"]
-dev = ["pytest>=7", "mcp>=1.30", "pyyaml>=6"]
+dev = ["pytest>=7", "mcp>=1.30", "pyyaml>=6", "pillow>=10"]
 
 [project.scripts]
 frameproof = "frameproof.__main__:main"
