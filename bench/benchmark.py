@@ -144,9 +144,14 @@ def _load_cv(repo_dir: str):
 #: Мерить только `balanced` нечестно: их же движок в `efficient` без капа даёт
 #: покрытие ЛУЧШЕ нашего. Об этом надо говорить вслух, а не прятать.
 CV_MODES = [
-    ("balanced (по умолчанию)", dict(engine="scene", resolution=512, max_frames=100)),
-    ("efficient (по умолчанию)", dict(engine="keyframe", resolution=512, max_frames=50, dedup=True)),
-    ("efficient без капа и дедупа", dict(engine="keyframe", resolution=512, max_frames=None, dedup=False)),
+    # Режимы и потолки взяты из их config.py и watch.py (версия 0.3.2):
+    # efficient = ключевые кадры, потолок 50; balanced = смена сцен, потолок 100
+    # (режим по умолчанию); token-burner = смена сцен без потолка.
+    ("balanced (по умолчанию)", dict(engine="scene", resolution=512, max_frames=100, dedup=True)),
+    ("efficient", dict(engine="keyframe", resolution=512, max_frames=50, dedup=True)),
+    ("token-burner", dict(engine="scene", resolution=512, max_frames=None, dedup=True)),
+    ("efficient без потолка и дедупа (--max-frames, --no-dedup)",
+     dict(engine="keyframe", resolution=512, max_frames=None, dedup=False)),
 ]
 
 
@@ -157,14 +162,17 @@ def run_claude_video(video: str, duration: float, repo_dir: str, mode: dict) -> 
     out = Path(tempfile.mkdtemp(prefix="cv-bench-"))
     t0 = time.time()
     if mode["engine"] == "scene":
-        fps, target = CV.auto_fps(duration, max_frames=mode["max_frames"])
+        # Как в их watch.py: бюджет auto_fps при снятом потолке остается 100.
+        budget = mode["max_frames"] if mode["max_frames"] is not None else 100
+        fps, target = CV.auto_fps(duration, max_frames=budget)
         picked, meta = CV.extract_scene_or_uniform(
-            Path(video), out, fps=fps, target_frames=target,
+            str(video), out, fps=fps, target_frames=target,
             resolution=mode["resolution"], max_frames=mode["max_frames"],
+            dedup=mode.get("dedup", True),
         )
     else:
         picked, meta = CV.extract_keyframes(
-            Path(video), out, resolution=mode["resolution"],
+            str(video), out, resolution=mode["resolution"],
             max_frames=mode["max_frames"], dedup=mode.get("dedup", True),
         )
     elapsed = time.time() - t0
@@ -176,6 +184,47 @@ def run_claude_video(video: str, duration: float, repo_dir: str, mode: dict) -> 
     return stats, elapsed
 
 
+def run_crv(video: str, duration: float, python: str) -> tuple[dict, float]:
+    """claude-real-video своим CLI со значениями по умолчанию, без расшифровки.
+
+    Кадры и их время берутся из frames.json, который пишет сам инструмент.
+    Расшифровка выключена: она не влияет на выбор кадров, а время замера
+    должно сравнивать одно и то же (у frameproof расшифровка тоже не входит).
+    """
+    out = tempfile.mkdtemp(prefix="crv-bench-")
+    t0 = time.time()
+    subprocess.run([python, "-m", "claude_real_video", video, "-o", out,
+                    "--no-transcribe", "--overwrite"], check=True,
+                   stdout=subprocess.DEVNULL)
+    elapsed = time.time() - t0
+    with open(os.path.join(out, "frames.json"), encoding="utf-8") as fh:
+        frames = json.load(fh)["frames"]
+    stats = gap_stats([f["timestamp_sec"] for f in frames], duration)
+    stats["engine"] = "scene + fps-floor 1.0 + dedup + cap"
+    stats["candidates"] = None
+    return stats, elapsed
+
+
+def tool_versions(repo: str, crv_python: str | None) -> dict:
+    """Версии всех участников: без них таблицу нельзя перепроверить."""
+    import frameproof
+    v = {"frameproof": frameproof.__version__}
+    try:
+        v["claude-video"] = json.load(open(os.path.join(repo, ".claude-plugin", "plugin.json")))["version"]
+        v["claude-video commit"] = subprocess.run(
+            ["git", "-C", repo, "rev-parse", "--short", "HEAD"],
+            capture_output=True, text=True).stdout.strip()
+    except (OSError, ValueError, KeyError):
+        pass
+    if crv_python:
+        v["claude-real-video"] = subprocess.run(
+            [crv_python, "-c", "import claude_real_video as c; print(c.__version__)"],
+            capture_output=True, text=True).stdout.strip()
+    v["ffmpeg"] = subprocess.run(["ffmpeg", "-version"], capture_output=True,
+                                 text=True).stdout.split("\n")[0]
+    return v
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--video", help="локальный файл")
@@ -185,6 +234,9 @@ def main() -> int:
     ap.add_argument("--json", help="куда сложить результат в JSON")
     ap.add_argument("--transcript", help="папка готового индекса или segments.jsonl — "
                                          "оттуда берутся якоря по речи")
+    ap.add_argument("--subs", help="файл субтитров (.vtt/.srt) — оттуда якоря по речи")
+    ap.add_argument("--crv-python", help="python, в котором стоит claude-real-video; "
+                                         "без него этот участник пропускается")
     args = ap.parse_args()
 
     video = args.video
@@ -206,6 +258,9 @@ def main() -> int:
 
     if args.transcript:
         cues = cues_from_index(args.transcript)
+    if args.subs:
+        from frameproof.transcribe import from_subtitles, pointing_cues
+        cues = pointing_cues(from_subtitles(args.subs, auto=True, lang=None))
 
     if not os.path.exists(args.repo):
         print(f"клонирую claude-video в {args.repo} ...")
@@ -226,6 +281,9 @@ def main() -> int:
     for label, mode in CV_MODES:
         st, sec = run_claude_video(video, duration, args.repo, mode)
         runs.append((f"claude-video {label}", st, sec))
+    if args.crv_python:
+        st, sec = run_crv(video, duration, args.crv_python)
+        runs.append(("claude-real-video (по умолчанию)", st, sec))
     fp, fp_time = run_frameproof(video, duration, cues=cues)
     runs.append(("frameproof", fp, fp_time))
 
@@ -253,7 +311,9 @@ def main() -> int:
 
     if args.json:
         with open(args.json, "w", encoding="utf-8") as fh:
-            json.dump({"duration": duration,
+            json.dump({"duration": duration, "video": os.path.basename(video),
+                       "date": time.strftime("%Y-%m-%d"),
+                       "versions": tool_versions(args.repo, args.crv_python),
                        "runs": [{"name": n, "stats": s, "seconds": sec} for n, s, sec in runs]},
                       fh, ensure_ascii=False, indent=2)
         print(f"\nJSON: {args.json}")
