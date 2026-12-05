@@ -462,8 +462,8 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("--lang", default=None,
                    help=L("язык расшифровки речи, напр. ru", "language of the speech transcription, for example en"))
     i.add_argument("--ocr", action="store_true",
-                   help=L("распознать текст на кадрах (macOS, иначе с --ocr-command)",
-                          "read the text on the frames (macOS, or with --ocr-command)"))
+                   help=L("распознать текст на кадрах: Apple Vision, Windows.Media.Ocr или tesseract",
+                          "read the text on the frames: Apple Vision, Windows.Media.Ocr or tesseract"))
     i.add_argument("--ocr-width", type=int, default=0,
                    help=L("ширина копии для распознавания (0 = родное разрешение видео). "
                           "Кадры показа остаются легкими, крупная копия удаляется сразу",
@@ -471,9 +471,8 @@ def build_parser() -> argparse.ArgumentParser:
                           "The display frames stay small, the large copy is deleted immediately"))
     i.add_argument("--ocr-command", default=None,
                    help=L("свой распознаватель: принимает пути к картинкам, "
-                          "печатает строки «путь<TAB>текст». Для Windows и Linux",
-                          "your own recognizer: gets image paths, prints lines \"path<TAB>text\". "
-                          "For Windows and Linux"))
+                          "печатает строки «путь<TAB>текст»",
+                          "your own recognizer: gets image paths, prints lines \"path<TAB>text\""))
     i.add_argument("--subs", default=None,
                    help=L("готовые субтитры (.vtt/.srt/.json3) вместо расшифровки",
                           "subtitles (.vtt/.srt/.json3) instead of transcription"))

@@ -293,8 +293,8 @@ All three work offline and send nothing to the network.
   language. FrameProof gives it a copy of the frame that is at least 2560 px wide and
   removes words with a confidence below 60. On 7 frames of a screencast, these two
   settings gave 0.64 of the words that Apple Vision found, with 30 extra words; without them,
-  0.55 with 195 extra words. tesseract is slower: approximately 1 to 2 seconds for each frame
-  on each CPU core.
+  0.55 with 195 extra words. tesseract is slower: approximately 2 to 5 seconds for each frame on
+  each CPU core, so 300 frames take a few minutes on 8 cores.
 - To select the language: `FRAMEPROOF_OCR_LANG` (for example `ru`, `en-US` on Windows,
   `rus+eng` for tesseract).
 

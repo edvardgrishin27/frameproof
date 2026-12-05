@@ -160,3 +160,66 @@ def test_index_ocr_и_поиск_по_экрану(tmp_path):
     s = subprocess.run([sys.executable, "-m", "frameproof", "search", "2026", "--out", str(out)],
                        capture_output=True, text=True, env=env, encoding="utf-8")
     assert "screen:" in s.stdout and "2026" in s.stdout, s.stdout + s.stderr
+
+
+@pytest.mark.parametrize("engine_name, value, want", [
+    ("tesseract", "ru-RU,en-US", "rus+eng"),
+    ("tesseract", "zh-Hans,en", "chi_sim+eng"),
+    ("tesseract", "spa+eng", "spa+eng"),
+    ("vision", "rus+eng", "ru-RU,en-US"),
+    ("vision", "zh_CN, en", "zh-Hans,en-US"),
+    ("windows", "chi_sim+eng", "zh-Hans,en-US"),
+    ("windows", "es", "es-ES"),
+    ("tesseract", "klingon", "klingon"),  # незнакомый код идет как есть, движок скажет сам
+])
+def test_язык_в_формате_движка(engine_name, value, want):
+    assert ocr.lang_for(engine_name, value) == want
+
+
+@pytest.mark.skipif(os.name == "nt", reason="скрипты-заглушки на sh")
+def test_запасной_движок_если_основной_сломан(tmp_path, monkeypatch):
+    """Vision не собрался: текст все равно читает tesseract."""
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    for name, body in {
+        "swiftc": "#!/bin/sh\necho 'error: no SDK' >&2; exit 1\n",
+        "tesseract": ('#!/bin/sh\nif [ "$1" = "--list-langs" ]; then printf "List:\\neng\\n"; exit 0; fi\n'
+                      'printf "level\\tpage_num\\tblock_num\\tpar_num\\tline_num\\tword_num\\tleft\\ttop'
+                      '\\twidth\\theight\\tconf\\ttext\\n5\\t1\\t1\\t1\\t1\\t1\\t0\\t0\\t1\\t1\\t95\\tHELLO\\n"\n'),
+    }.items():
+        f = bindir / name
+        f.write_text(body, encoding="utf-8")
+        f.chmod(0o755)
+    monkeypatch.setenv("PATH", str(bindir) + os.pathsep + os.environ.get("PATH", ""))
+    monkeypatch.setattr(sys, "platform", "darwin")
+    errors: list[str] = []
+    got = ocr.recognize([str(tmp_path / "a.png")], cache_dir=str(tmp_path / "c"), errors=errors)
+    assert got == {str(tmp_path / "a.png"): "HELLO"}, (got, errors)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="скрипт-заглушка на sh")
+def test_tesseract_ответил_не_таблицей(tmp_path, monkeypatch):
+    """Нет конфига tsv: tesseract печатает обычный текст. Это ошибка, а не пустой кадр."""
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    f = bindir / "tesseract"
+    f.write_text('#!/bin/sh\nif [ "$1" = "--list-langs" ]; then printf "List:\\neng\\n"; exit 0; fi\n'
+                 'echo "plain text"\n', encoding="utf-8")
+    f.chmod(0o755)
+    monkeypatch.setenv("PATH", str(bindir) + os.pathsep + os.environ.get("PATH", ""))
+    monkeypatch.setattr(sys, "platform", "linux")
+    errors: list[str] = []
+    got = ocr.recognize([str(tmp_path / "a.png")], cache_dir=str(tmp_path), errors=errors)
+    assert got == {} and errors and "tsv" in errors[0], (got, errors)
+
+
+def test_неизвестный_язык_tesseract_с_предупреждением(tmp_path, monkeypatch):
+    if ocr.engine() != "tesseract":
+        pytest.skip("живой tesseract нужен как основной движок")
+    img = str(tmp_path / "text.png")
+    _картинка_с_текстом(img)
+    monkeypatch.setenv("FRAMEPROOF_OCR_LANG", "klingon")
+    errors: list[str] = []
+    got = ocr.recognize([img], cache_dir=str(tmp_path / "c"), errors=errors)
+    assert "2026" in got.get(img, ""), (got, errors)
+    assert any("klingon" in e for e in errors), errors

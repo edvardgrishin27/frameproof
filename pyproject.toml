@@ -25,14 +25,14 @@ classifiers = [
 # На macOS текст читает Apple Vision, на Linux tesseract.
 dependencies = [
     "numpy>=1.24",
-    "winrt-runtime>=3.1; sys_platform == 'win32'",
-    "winrt-Windows.Media.Ocr>=3.1; sys_platform == 'win32'",
-    "winrt-Windows.Globalization>=3.1; sys_platform == 'win32'",
-    "winrt-Windows.Graphics.Imaging>=3.1; sys_platform == 'win32'",
-    "winrt-Windows.Storage>=3.1; sys_platform == 'win32'",
-    "winrt-Windows.Storage.Streams>=3.1; sys_platform == 'win32'",
-    "winrt-Windows.Foundation>=3.1; sys_platform == 'win32'",
-    "winrt-Windows.Foundation.Collections>=3.1; sys_platform == 'win32'",
+    "winrt-runtime>=3.2; sys_platform == 'win32'",
+    "winrt-Windows.Media.Ocr>=3.2; sys_platform == 'win32'",
+    "winrt-Windows.Globalization>=3.2; sys_platform == 'win32'",
+    "winrt-Windows.Graphics.Imaging>=3.2; sys_platform == 'win32'",
+    "winrt-Windows.Storage>=3.2; sys_platform == 'win32'",
+    "winrt-Windows.Storage.Streams>=3.2; sys_platform == 'win32'",
+    "winrt-Windows.Foundation>=3.2; sys_platform == 'win32'",
+    "winrt-Windows.Foundation.Collections>=3.2; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]

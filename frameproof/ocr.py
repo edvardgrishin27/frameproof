@@ -28,6 +28,7 @@ from __future__ import annotations
 from .i18n import L, lang
 import importlib.util
 import locale
+import re
 import os
 import shlex
 import shutil
@@ -41,19 +42,41 @@ import Foundation
 import Vision
 import AppKit
 
+let env = ProcessInfo.processInfo.environment
+let ru = (env["FRAMEPROOF_LANG"] ?? "") == "ru"
+func warn(_ s: String) { FileHandle.standardError.write((s + "\n").data(using: .utf8)!) }
+
 let args = CommandLine.arguments.dropFirst()
 // Языки: FRAMEPROOF_OCR_LANG в виде BCP-47 через запятую (например zh-Hans,en-US),
 // иначе русский и английский.
 var langs = ["ru-RU", "en-US"]
-if let v = ProcessInfo.processInfo.environment["FRAMEPROOF_OCR_LANG"], !v.isEmpty {
+var userSet = false
+if let v = env["FRAMEPROOF_OCR_LANG"], !v.isEmpty {
     let parts = v.split(whereSeparator: { $0 == "," || $0 == "+" })
         .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-    if !parts.isEmpty { langs = parts }
+    if !parts.isEmpty { langs = parts; userSet = true }
 }
+// Язык, которого Vision не знает, отбрасываем: иначе каждый кадр молча вернет пустоту.
+if #available(macOS 12.0, *) {
+    let probe = VNRecognizeTextRequest()
+    probe.recognitionLevel = .accurate
+    if let supported = try? probe.supportedRecognitionLanguages() {
+        let ok = langs.filter { supported.contains($0) }
+        if userSet && ok.count < langs.count {
+            let bad = langs.filter { !supported.contains($0) }.joined(separator: ", ")
+            warn(ru ? "⚠ FRAMEPROOF_OCR_LANG: Apple Vision не знает язык \(bad)"
+                    : "⚠ FRAMEPROOF_OCR_LANG: Apple Vision does not support \(bad)")
+        }
+        langs = ok.isEmpty ? supported.filter { $0 == "ru-RU" || $0 == "en-US" } : ok
+    }
+}
+var good = 0
+var failed = 0
 for path in args {
     guard let img = NSImage(contentsOfFile: path),
           let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-        print("\(path)\t")
+        failed += 1
+        warn(ru ? "\(path): картинка не открылась" : "\(path): cannot open the image")
         continue
     }
     let req = VNRecognizeTextRequest()
@@ -61,13 +84,22 @@ for path in args {
     // Критично для кода: иначе языковая модель «исправит» команды и
     // идентификаторы в обычные слова.
     req.usesLanguageCorrection = false
-    req.recognitionLanguages = langs
+    if !langs.isEmpty { req.recognitionLanguages = langs }
     let handler = VNImageRequestHandler(cgImage: cg, options: [:])
-    try? handler.perform([req])
+    do {
+        try handler.perform([req])
+    } catch {
+        failed += 1
+        warn("\(path): \(error.localizedDescription)")
+        continue
+    }
+    good += 1
     let lines = (req.results ?? []).compactMap { $0.topCandidates(1).first?.string }
     let text = lines.joined(separator: " ⏎ ").replacingOccurrences(of: "\t", with: " ")
     print("\(path)\t\(text)")
 }
+// Не прочитался ни один кадр: это поломка, а не «на кадрах нет текста».
+exit(failed > 0 && good == 0 ? 1 : 0)
 """
 
 _BIN_NAME = "frameproof_ocr"
@@ -142,6 +174,42 @@ def ocr_width(name: str | None, source_width: int) -> int:
     return source_width
 
 
+#: Один язык в трех записях: Apple Vision и Windows берут BCP-47, tesseract свои коды.
+#: Так FRAMEPROOF_OCR_LANG можно писать в любой из них, и он подойдет любому движку.
+_LANGS = [
+    ("ru-RU", "rus", ("ru",)),
+    ("en-US", "eng", ("en",)),
+    ("zh-Hans", "chi_sim", ("zh", "zh-hans", "zh-cn", "zh-sg")),
+    ("zh-Hant", "chi_tra", ("zh-hant", "zh-tw", "zh-hk")),
+    ("es-ES", "spa", ("es",)),
+    ("de-DE", "deu", ("de",)),
+    ("fr-FR", "fra", ("fr",)),
+    ("it-IT", "ita", ("it",)),
+    ("pt-BR", "por", ("pt",)),
+    ("uk-UA", "ukr", ("uk",)),
+    ("ja-JP", "jpn", ("ja",)),
+    ("ko-KR", "kor", ("ko",)),
+]
+
+
+def lang_for(name: str | None, value: str) -> str:
+    """FRAMEPROOF_OCR_LANG в формате движка: `ru,en` -> `rus+eng` для tesseract,
+    `rus+eng` -> `ru-RU,en-US` для Vision и Windows. Незнакомый код идет как есть:
+    сам движок проверит, установлен ли он, и скажет об этом."""
+    out: list[str] = []
+    for tok in [t for t in re.split(r"[,+\s]+", value.strip()) if t]:
+        low = tok.lower().replace("_", "-")
+        hit = None
+        for bcp, tess, aliases in _LANGS:
+            if low in (bcp.lower(), tess.replace("_", "-"), *aliases) or low.split("-")[0] in aliases:
+                hit = tess if name == "tesseract" else bcp
+                break
+        item = hit or tok
+        if item not in out:
+            out.append(item)
+    return ("+" if name == "tesseract" else ",").join(out)
+
+
 def contrib_module(name: str):
     """Загрузить распознаватель из contrib/ как модуль: он лежит в пакете файлом."""
     spec = importlib.util.spec_from_file_location(f"frameproof_contrib_{name}",
@@ -156,15 +224,24 @@ def _argv(name: str, command: str | None, cache_dir: str,
     if name == "command":
         return split_command(command or "")
     if name == "vision":
-        binary = _build(cache_dir, errors)
-        if binary:
-            return [binary]
-        # Xcode сломан или swiftc не собрал: пробуем tesseract, если он есть.
-        if shutil.which("tesseract"):
-            return _argv("tesseract", None, cache_dir, errors)
-        return None
+        return [binary] if (binary := _build(cache_dir, errors)) else None
     script = {"windows": "ocr_windows.py", "tesseract": "ocr_tesseract.py"}[name]
     return [sys.executable, os.path.join(_CONTRIB, script)]
+
+
+def _chain(command: str | None) -> list[str]:
+    """Движки по очереди: основной, потом tesseract, если основной не сработал.
+
+    Swiftc сломан или в Windows нет ни одного языка распознавания: тогда текст все равно
+    прочитается, если стоит tesseract. Свой `--ocr-command` не подменяем ничем.
+    """
+    first = engine(command)
+    if first is None:
+        return []
+    chain = [first]
+    if first in ("vision", "windows") and shutil.which("tesseract"):
+        chain.append("tesseract")
+    return chain
 
 
 def split_command(command: str) -> list[str]:
@@ -235,14 +312,30 @@ def recognize(paths: list[str], *, cache_dir: str, command: str | None = None,
     """Путь к кадру -> распознанный текст. Пустой словарь, если OCR недоступен."""
     if not paths:
         return {}
-    name = engine(command)
-    if name is None:
-        return {}
+    chain = _chain(command)
+    for n, name in enumerate(chain):
+        mine: list[str] = []
+        got = _recognize_with(name, paths, cache_dir=cache_dir, command=command, errors=mine)
+        # Пустой ответ без ошибок значит «текста на кадрах нет»: второй движок не нужен.
+        if got or not mine or n == len(chain) - 1:
+            if errors is not None:
+                errors.extend(mine)
+            return got
+        # Следующий движок в цепочке: ошибки этого показываем, только если и он не смог.
+        if errors is not None and mine:
+            errors.extend(f"{ENGINE_NAMES[name]}: {e}" for e in mine[:1])
+    return {}
+
+
+def _recognize_with(name: str, paths: list[str], *, cache_dir: str, command: str | None,
+                    errors: list[str]) -> dict[str, str]:
     argv = _argv(name, command, cache_dir, errors)
     if not argv:
         return {}
     # Встроенные распознаватели пишут сообщения на языке frameproof и в UTF-8.
     env = dict(os.environ, FRAMEPROOF_LANG=lang(), PYTHONIOENCODING="utf-8")
+    if name != "command" and os.environ.get("FRAMEPROOF_OCR_LANG"):
+        env["FRAMEPROOF_OCR_LANG"] = lang_for(name, os.environ["FRAMEPROOF_OCR_LANG"])
 
     out: dict[str, str] = {}
     # Партиями, чтобы не упереться в лимит длины командной строки.
@@ -274,6 +367,16 @@ def recognize(paths: list[str], *, cache_dir: str, command: str | None = None,
             path, _, text = line.partition("\t")
             if path:
                 out[path] = text.strip()
+        # Код 0, но часть кадров не прочиталась: распознаватель пишет их в stderr.
+        # Строки с «⚠» это предупреждения (язык не найден и т.п.), а не сбой кадра.
+        lines = [ln.strip() for ln in _decode(proc.stderr or b"").splitlines() if ln.strip()]
+        for w in dict.fromkeys(ln for ln in lines if ln.startswith("⚠")):
+            if w.lstrip("⚠ ") not in " ".join(errors):
+                errors.append(w.lstrip("⚠ "))
+        bad = [ln for ln in lines if not ln.startswith("⚠")]
+        if bad:
+            errors.append(L(f"не прочиталось кадров: {len(bad)}, например: ",
+                            f"frames not read: {len(bad)}, for example: ") + bad[-1].strip()[-200:])
     return out
 
 
@@ -304,7 +407,7 @@ def annotate_index(
     errors: list[str] = []
     texts = recognize(targets, cache_dir=binary_cache_dir(), command=command, errors=errors)
     if errors:
-        print(L("⚠ распознавание не отработало: ", "⚠ text recognition failed: ") + "; ".join(errors[:3])
+        print(L("⚠ распознавание текста: ", "⚠ text recognition: ") + "; ".join(errors[:3])
               + (L(f" и еще {len(errors) - 3}", f" and {len(errors) - 3} more") if len(errors) > 3 else ""),
               file=sys.stderr)
     if not texts:

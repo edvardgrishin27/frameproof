@@ -324,10 +324,9 @@ def cmd_index(args: argparse.Namespace) -> int:
                     f"{plural(hits, 'кадре', 'кадрах', 'кадрах')}: теперь экран находится поиском",
                     f"text found on {hits} frame{'' if hits == 1 else 's'}: search now finds the screen text"),
                   file=sys.stderr)
-        elif not ocr_mod.available(args.ocr_command):
-            where = args.ocr_command or L("swiftc (нужны Xcode Command Line Tools)",
-                                          "swiftc (Xcode Command Line Tools are necessary)")
-            print(L(f"OCR пропущен: не найден {where}", f"OCR skipped: {where} not found"), file=sys.stderr)
+        elif args.ocr_command and not ocr_mod.available(args.ocr_command):
+            print(L(f"OCR пропущен: не найден {args.ocr_command}",
+                    f"OCR skipped: {args.ocr_command} not found"), file=sys.stderr)
 
     print()
     print(render(sel, title=title[:60], frame_w=frames[0].width if frames else 0,

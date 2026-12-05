@@ -47,21 +47,41 @@ TIMEOUT = 120
 ПРЕДПОЧТЕНИЕ = ("rus", "eng")
 
 
-def languages(binary: str | None = None) -> str:
-    """Строка языков для `-l`: из переменной или из установленных пакетов."""
-    if os.environ.get("FRAMEPROOF_OCR_LANG"):
-        return os.environ["FRAMEPROOF_OCR_LANG"]
+def installed(binary: str | None = None) -> list[str]:
+    """Установленные языки tesseract, без служебного osd."""
     binary = binary or shutil.which("tesseract")
     if not binary:
-        return ""
+        return []
     try:
         r = subprocess.run([binary, "--list-langs"], capture_output=True, timeout=30,
                            stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
-        return ""
+        return []
     # Первая строка: «List of available languages in "...":», дальше по языку в строке.
     out = (r.stdout or b"").decode("utf-8", "replace").splitlines()
-    есть = [ln.strip() for ln in out[1:] if ln.strip() and ln.strip() != "osd"]
+    return [ln.strip() for ln in out[1:] if ln.strip() and ln.strip() != "osd"]
+
+
+def languages(binary: str | None = None) -> str:
+    """Строка языков для `-l`: из FRAMEPROOF_OCR_LANG или из установленных пакетов.
+
+    Языки из переменной, которых нет среди установленных, отбрасываются с
+    предупреждением. Если не осталось ни одного, выбор автоматический: иначе каждый
+    кадр падал бы с «Failed loading language», и текста не было бы совсем.
+    """
+    есть = installed(binary)
+    want = os.environ.get("FRAMEPROOF_OCR_LANG", "").strip()
+    if want:
+        просили = [x for x in want.replace(",", "+").split("+") if x.strip()]
+        годные = [x.strip() for x in просили if x.strip() in есть] if есть else просили
+        if len(годные) < len(просили):
+            лишние = [x for x in просили if x not in годные]
+            print("⚠ " + L(f"FRAMEPROOF_OCR_LANG: у tesseract нет языка {', '.join(лишние)}; "
+                           f"установлены: {', '.join(есть) or 'ни одного'}",
+                           f"FRAMEPROOF_OCR_LANG: tesseract has no language {', '.join(лишние)}; "
+                           f"installed: {', '.join(есть) or 'none'}"), file=sys.stderr)
+        if годные:
+            return "+".join(годные)
     нужные = [x for x in ПРЕДПОЧТЕНИЕ if x in есть]
     if нужные:
         return "+".join(нужные)
@@ -74,7 +94,11 @@ def _одна(binary: str, язык: str, путь: str) -> tuple[str, str, str]
     # дерется за ядра с соседними процессами и все идет медленнее.
     env = dict(os.environ, OMP_THREAD_LIMIT="1")
     try:
-        r = subprocess.run([binary, путь, "stdout", "-l", язык, "--psm", PSM, "tsv"],
+        # tsv включаем параметром, а не конфигом «tsv»: конфига может не быть в tessdata
+        # (модели скачаны вручную, сборки conda и Windows), и тогда tesseract молча
+        # печатает обычный текст вместо таблицы.
+        r = subprocess.run([binary, путь, "stdout", "-l", язык, "--psm", PSM,
+                            "-c", "tessedit_create_tsv=1"],
                            capture_output=True, timeout=TIMEOUT, env=env,
                            stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
@@ -85,7 +109,10 @@ def _одна(binary: str, язык: str, путь: str) -> tuple[str, str, str]
     if r.returncode != 0:
         # чаще всего это отсутствующий языковой пакет: говорим прямо
         return путь, "", r.stderr.decode("utf-8", "replace").strip()[:200]
-    return путь, _из_tsv(r.stdout.decode("utf-8", "replace")), ""
+    вывод = r.stdout.decode("utf-8", "replace")
+    if not вывод.startswith("level\t"):
+        return путь, "", L("tesseract ответил не таблицей tsv", "tesseract did not reply with a tsv table")
+    return путь, _из_tsv(вывод), ""
 
 
 def _из_tsv(tsv: str) -> str:

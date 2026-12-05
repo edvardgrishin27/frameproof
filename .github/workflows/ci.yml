@@ -23,6 +23,9 @@ jobs:
             python: "3.13"
           - os: windows-latest
             python: "3.13"
+          # Python 3.10 на Windows получает pywinrt 3.x, а 3.11+ получает 4.x.
+          - os: windows-latest
+            python: "3.10"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

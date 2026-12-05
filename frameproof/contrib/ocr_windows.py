@@ -49,10 +49,20 @@ def _api():
 
 def _движок(ocr, glob):
     OcrEngine, Language = ocr.OcrEngine, glob.Language
-    want = os.environ.get("FRAMEPROOF_OCR_LANG", "")
-    if want:
-        return OcrEngine.try_create_from_language(Language(want))
     есть = [x.language_tag for x in OcrEngine.available_recognizer_languages]
+    # Движок Windows читает один язык. Берем первый из списка («ru-RU,en-US» -> ru-RU).
+    want = os.environ.get("FRAMEPROOF_OCR_LANG", "").replace("+", ",").split(",")[0].strip()
+    if want:
+        try:
+            движок = OcrEngine.try_create_from_language(Language(want))
+        except Exception:  # noqa: BLE001 неправильный тег: Language() бросает исключение
+            движок = None
+        if движок is not None:
+            return движок
+        print("⚠ " + L(f"FRAMEPROOF_OCR_LANG: языка распознавания {want} в Windows нет; "
+                       f"установлены: {', '.join(есть) or 'ни одного'}",
+                       f"FRAMEPROOF_OCR_LANG: Windows has no recognition language {want}; "
+                       f"installed: {', '.join(есть) or 'none'}"), file=sys.stderr)
     ru = next((t for t in есть if t.lower().startswith("ru")), None)
     if ru:
         return OcrEngine.try_create_from_language(Language(ru))
@@ -65,18 +75,26 @@ def _движок(ocr, glob):
 async def _картинка(img, sto, путь: str, предел: int):
     файл = await sto.StorageFile.get_file_from_path_async(os.path.abspath(путь))
     поток = await файл.open_async(sto.FileAccessMode.READ)
-    декодер = await img.BitmapDecoder.create_async(поток)
-    w, h = декодер.pixel_width, декодер.pixel_height
-    if max(w, h) <= предел:
-        return await декодер.get_software_bitmap_async()
-    # Движок не берет картинки больше MaxImageDimension: уменьшаем с сохранением сторон.
-    k = предел / max(w, h)
-    t = img.BitmapTransform()
-    t.scaled_width, t.scaled_height = max(1, int(w * k)), max(1, int(h * k))
-    t.interpolation_mode = img.BitmapInterpolationMode.FANT
-    return await декодер.get_software_bitmap_async(
-        img.BitmapPixelFormat.BGRA8, img.BitmapAlphaMode.PREMULTIPLIED, t,
-        img.ExifOrientationMode.IGNORE_EXIF_ORIENTATION, img.ColorManagementMode.DO_NOT_COLOR_MANAGE)
+    try:
+        декодер = await img.BitmapDecoder.create_async(поток)
+        w, h = декодер.pixel_width, декодер.pixel_height
+        if max(w, h) <= предел:
+            return await декодер.get_software_bitmap_async()
+        # Движок не берет картинки больше MaxImageDimension: уменьшаем с сохранением сторон.
+        k = предел / max(w, h)
+        t = img.BitmapTransform()
+        t.scaled_width, t.scaled_height = max(1, int(w * k)), max(1, int(h * k))
+        t.interpolation_mode = img.BitmapInterpolationMode.FANT
+        # В pywinrt 3.x (Python 3.10) перегрузка с пятью аргументами называется иначе,
+        # в 4.x старое имя оставлено как псевдоним.
+        с_преобразованием = (getattr(декодер, "get_software_bitmap_transformed_async", None)
+                             or декодер.get_software_bitmap_async)
+        return await с_преобразованием(
+            img.BitmapPixelFormat.BGRA8, img.BitmapAlphaMode.PREMULTIPLIED, t,
+            img.ExifOrientationMode.IGNORE_EXIF_ORIENTATION,
+            img.ColorManagementMode.DO_NOT_COLOR_MANAGE)
+    finally:
+        поток.close()
 
 
 async def _все(пути: list[str]) -> int:
