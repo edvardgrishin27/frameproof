@@ -28,6 +28,7 @@ import re
 import sqlite3
 from dataclasses import dataclass
 
+from .i18n import L
 from .budget import effective_tokens
 from .util import tc, tc_short
 
@@ -413,7 +414,8 @@ def index_lock(out_dir: str, *, timeout: float = 30.0):
             except OSError:
                 continue
             if time.monotonic() > deadline:
-                raise RuntimeError(f"индекс занят другим процессом дольше {timeout:.0f} с: {path}")
+                raise RuntimeError(L(f"индекс занят другим процессом дольше {timeout:.0f} с: {path}",
+                                     f"another process holds the index for more than {timeout:.0f} s: {path}"))
             time.sleep(0.05)
     try:
         yield

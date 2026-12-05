@@ -14,6 +14,7 @@ import json
 import math
 import os
 
+from .i18n import L
 from .budget import DEFAULT_WIDTH, effective_tokens
 from .extract import ExtractedFrame, contact_sheet, extract
 from .index import frame_row, index_lock, load_index
@@ -65,8 +66,10 @@ def exact_frame(out_dir: str, t: float) -> tuple[dict, bool]:
     duration = float((idx.get("video") or {}).get("duration_sec") or 0.0)
     # У самого конца ffmpeg кадра не отдаёт: последний кадр начинается раньше.
     if duration and not 0.0 <= t <= duration - END_MARGIN:
-        raise ValueError(f"момент {tc_short(t)} за концом ролика или вплотную к нему "
-                         f"(ролик {tc_short(duration)})")
+        raise ValueError(L(f"момент {tc_short(t)} за концом ролика или вплотную к нему "
+                           f"(ролик {tc_short(duration)})",
+                           f"the moment {tc_short(t)} is after the end of the video or too near it "
+                           f"(video {tc_short(duration)})"))
 
     with index_lock(out_dir):
         return _exact_locked(out_dir, idx, t)
@@ -81,8 +84,10 @@ def _exact_locked(out_dir: str, idx: dict, t: float) -> tuple[dict, bool]:
     source = _video_source(out_dir, idx)
     if source is None:
         raise RuntimeError(
-            "исходного видео рядом с индексом нет — точный кадр снять не из чего. "
-            "Пересоберите индекс: frameproof index <ссылка|файл>")
+            L("исходного видео рядом с индексом нет, точный кадр снять не из чего. "
+              "Пересоберите индекс: frameproof index <ссылка|файл>",
+              "the source video is not next to the index, so an exact frame cannot be taken. "
+              "Rebuild the index: frameproof index <link|file>"))
 
     next_id = 1 + max((int(r["id"][1:]) for r in rows), default=-1)
     width = rows[0]["w"] if rows else DEFAULT_WIDTH
@@ -103,9 +108,10 @@ def sheet(out_dir: str, t_from: float, t_to: float, *,
                   key=lambda r: r["t"])
     if not rows:
         window = (load_index(out_dir).get("window") or {})
-        hint = (f" Индекс собран по окну {tc_short(window['from'])}–{tc_short(window['to'])}."
-                if window else "")
-        raise ValueError(f"на отрезке {tc_short(t_from)}–{tc_short(t_to)} кадров нет.{hint}")
+        hint = (L(" Индекс собран по окну ", " The index covers the window ")
+                + f"{tc_short(window['from'])}–{tc_short(window['to'])}." if window else "")
+        raise ValueError(L(f"на отрезке {tc_short(t_from)}–{tc_short(t_to)} кадров нет.{hint}",
+                           f"there are no frames from {tc_short(t_from)} to {tc_short(t_to)}.{hint}"))
     if len(rows) > cells:
         step = len(rows) / cells
         rows = [rows[int(k * step)] for k in range(cells)]
@@ -121,6 +127,6 @@ def sheet(out_dir: str, t_from: float, t_to: float, *,
     out_path = os.path.join(
         out_dir, "sheets", f"sheet_{int(t_from)}_{int(t_to)}_{len(frames)}.jpg")
     if contact_sheet(frames, out_path, cols=cols, rows=grid_rows, cell_width=cell_w) is None:
-        raise RuntimeError("ffmpeg не собрал обзорный лист")
+        raise RuntimeError(L("ffmpeg не собрал обзорный лист", "ffmpeg did not make the overview sheet"))
     cell_h = max(2, round(frames[0].height * cell_w / frames[0].width))
     return out_path, rows, effective_tokens(cell_w * cols, cell_h * grid_rows)

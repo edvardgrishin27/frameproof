@@ -26,6 +26,7 @@ from functools import cached_property
 
 import numpy as np
 
+from .i18n import L
 from .probe import VideoInfo
 from .util import which
 
@@ -291,7 +292,8 @@ def analyze(info: VideoInfo, *, fps: float = ANALYZE_FPS, width: int = ANALYZE_W
         log.close()
 
     if not times:
-        raise RuntimeError(f"ffmpeg не отдал ни одного кадра (код {code}). {err.strip()[-300:]}")
+        raise RuntimeError(L(f"ffmpeg не отдал ни одного кадра (код {code}). ",
+                             f"ffmpeg gave no frames (exit code {code}). ") + err.strip()[-300:])
 
     if fast:
         times = [start + t for t in _keyframe_times(

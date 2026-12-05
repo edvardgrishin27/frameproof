@@ -55,6 +55,7 @@ import sys
 import time
 import urllib.error
 from dataclasses import dataclass, field
+from .i18n import L
 
 SUB_LANGS = ("ru", "en")
 
@@ -86,7 +87,8 @@ def _ydl():
         import yt_dlp
     except ImportError as exc:  # pragma: no cover
         raise RuntimeError(
-            "нужен yt-dlp: pip install yt-dlp  (или brew install yt-dlp)"
+            L("нужен yt-dlp: pip install yt-dlp  (или brew install yt-dlp)",
+              "yt-dlp is necessary: pip install yt-dlp  (or brew install yt-dlp)")
         ) from exc
     return yt_dlp
 
@@ -167,17 +169,21 @@ def _с_повторами(сделать, что: str, *, спать=time.sleep
             except Exception as exc:
                 if not _это_лимит(exc):
                     raise
-                неудачи.append((клиент or "по умолчанию", пауза))
+                неудачи.append((клиент or L("по умолчанию", "default"), пауза))
     потрачено = len(_КЛИЕНТЫ) * sum(_ПАУЗЫ)
-    raise RuntimeError(
+    клиенты = ", ".join(dict.fromkeys(k for k, _ in неудачи))
+    raise RuntimeError(L(
         f"{что}: YouTube отвечает 429 (слишком много запросов). "
-        f"Попыток: {len(неудачи)}, клиенты: "
-        f"{', '.join(dict.fromkeys(k for k, _ in неудачи))}. "
-        f"Ждали суммарно {потрачено} с.\n"
+        f"Попыток: {len(неудачи)}, клиенты: {клиенты}. Ждали суммарно {потрачено} с.\n"
         "  Что делать: подождите 10–20 минут и повторите, либо скачайте файл "
         "сами (`yt-dlp -f 'bv*[height<=1080]' <ссылка>`) и подайте путь к файлу "
-        "вместо ссылки — frameproof принимает и то, и другое."
-    )
+        "вместо ссылки: frameproof принимает и то, и другое.",
+        f"{что}: YouTube answers 429 (too many requests). "
+        f"Attempts: {len(неудачи)}, clients: {клиенты}. Total wait: {потрачено} s.\n"
+        "  What to do: wait 10–20 minutes and try again, or download the file "
+        "yourself (`yt-dlp -f 'bv*[height<=1080]' <link>`) and give the file path "
+        "instead of the link: frameproof accepts both."
+    ))
 
 
 #: Рунги понижения по высоте — последний шанс, когда 403 отдали и video-only,
@@ -252,21 +258,30 @@ def _с_перебором_форматов(собрать, форматы, чт
             if not _это_запрет(exc):
                 raise
             неудачи.append(формат)
-    совет_cookies = "" if cookies_used else (
-        " Ещё не пробовали: --cookies-from-browser <браузер> — часть 403 "
+    совет_cookies = "" if cookies_used else L(
+        " Еще не пробовали: --cookies-from-browser <браузер>. Часть 403 "
         "держится не на формате, а на требовании авторизации, перебор "
-        "форматов это не лечит."
+        "форматов это не лечит.",
+        " Not tried yet: --cookies-from-browser <browser>. Some 403 errors "
+        "come from a sign-in requirement, not from the format; trying other "
+        "formats does not help with them."
     )
-    raise RuntimeError(
+    raise RuntimeError(L(
         f"{что}: YouTube отвечает 403 (Forbidden) на каждом из перепробованных "
         f"форматов. Форматов: {len(неудачи)}: {', '.join(неудачи)}.\n"
-        "  Что делать: сначала обновите yt-dlp (`pip install -U yt-dlp`) — на "
+        "  Что делать: сначала обновите yt-dlp (`pip install -U yt-dlp`): на "
         "живой проверке версия 2026.03.17 давала 403 на всех форматах этого "
-        "ролика, а 2026.07.04 — только на части. Не помогло — скачайте файл "
+        "ролика, а 2026.07.04 только на части. Не помогло: скачайте файл "
         "сами (`yt-dlp -f 'b[height<=720]' <ссылка>`) и подайте путь к файлу "
-        "вместо ссылки — frameproof принимает и то, и другое."
-        f"{совет_cookies}"
-    )
+        "вместо ссылки, frameproof принимает и то, и другое.",
+        f"{что}: YouTube answers 403 (Forbidden) for each format that was tried. "
+        f"Formats: {len(неудачи)}: {', '.join(неудачи)}.\n"
+        "  What to do: first update yt-dlp (`pip install -U yt-dlp`): in a live "
+        "test, version 2026.03.17 gave 403 for all formats of a video, and "
+        "2026.07.04 only for some. If this does not help, download the file "
+        "yourself (`yt-dlp -f 'b[height<=720]' <link>`) and give the file path "
+        "instead of the link: frameproof accepts both."
+    ) + совет_cookies)
 
 
 _COOKIES_ПОКАЗАНО = False
@@ -291,13 +306,17 @@ def _предупредить_о_cookies(browser: str) -> None:
         return
     _COOKIES_ПОКАЗАНО = True
     print(
-        f"⚠ cookies браузера {browser}: используется доступ к вашей учётной "
-        "записи YouTube, это не анонимная загрузка.",
+        L(f"⚠ cookies браузера {browser}: используется доступ к вашей учетной "
+          "записи YouTube, это не анонимная загрузка.",
+          f"⚠ cookies of the {browser} browser: this uses access to your YouTube "
+          "account; it is not an anonymous download."),
         file=sys.stderr,
     )
     print(
-        "  YouTube известны случаи блокировки аккаунтов за автоматические "
-        "загрузки с cookies — используйте отдельный аккаунт, не основной.",
+        L("  YouTube известны случаи блокировки аккаунтов за автоматические "
+          "загрузки с cookies: используйте отдельный аккаунт, не основной.",
+          "  YouTube is known to block accounts for automated downloads with "
+          "cookies: use a separate account, not your main one."),
         file=sys.stderr,
     )
 
@@ -315,8 +334,10 @@ def _опции_cookies(browser: str | None) -> dict:
         return {}
     if browser not in БРАУЗЕРЫ_С_COOKIES:
         raise RuntimeError(
-            f"неизвестный браузер для cookies: {browser!r}. "
-            f"Поддерживаются: {', '.join(БРАУЗЕРЫ_С_COOKIES)}."
+            L(f"неизвестный браузер для cookies: {browser!r}. "
+              f"Поддерживаются: {', '.join(БРАУЗЕРЫ_С_COOKIES)}.",
+              f"unknown browser for cookies: {browser!r}. "
+              f"Supported: {', '.join(БРАУЗЕРЫ_С_COOKIES)}.")
         )
     _предупредить_о_cookies(browser)
     return {"cookiesfrombrowser": (browser,)}
@@ -360,10 +381,10 @@ def _проверить_версию_ytdlp(yt_dlp) -> None:
         return
     if возраст_дней > _МАКС_ВОЗРАСТ_YTDLP_ДНЕЙ:
         print(
-            f"⚠ yt-dlp {версия} не обновлялся {возраст_дней} дн. YouTube "
-            "регулярно ломает старые версии (см. шапку модуля про 403 на "
-            "всех форматах у версии 2026.03.17) — обновите: "
-            "pip install -U yt-dlp",
+            L(f"⚠ yt-dlp {версия} не обновлялся {возраст_дней} дн. YouTube "
+              "регулярно ломает старые версии, обновите: pip install -U yt-dlp",
+              f"⚠ yt-dlp {версия} was not updated for {возраст_дней} days. YouTube "
+              "often breaks old versions; update it: pip install -U yt-dlp"),
             file=sys.stderr,
         )
 
@@ -460,7 +481,7 @@ def probe_remote(url: str, *, extra_opts: dict | None = None,
         }) as ydl:
             return ydl.extract_info(url, download=False)
 
-    info, _ = _с_повторами(взять, "метаданные")
+    info, _ = _с_повторами(взять, L("метаданные", "metadata"))
     return info
 
 
@@ -534,7 +555,8 @@ def fetch(url: str, work_dir: str, *, max_height: int = 1080,
         # Раньше --proxy и переменные окружения до неё не доходили.
         ks.set_proxy(_опции_прокси(proxy).get("proxy"))
         if cookies_from_browser:
-            print("cookies браузера для Kinescope не нужны и не используются",
+            print(L("cookies браузера для Kinescope не нужны и не используются",
+                    "browser cookies are not necessary for Kinescope and are not used"),
                   file=sys.stderr)
         return _fetch_kinescope(
             url, work_dir, max_height=max_height, want_video=want_video,
@@ -555,13 +577,14 @@ def fetch(url: str, work_dir: str, *, max_height: int = 1080,
                 return ydl.urlopen(sub_url).read()
 
         try:
-            raw, _ = _с_повторами(взять_субтитры, "субтитры")
+            raw, _ = _с_повторами(взять_субтитры, L("субтитры", "subtitles"))
         except Exception as exc:
             # Субтитры ускоряют работу, но не обязательны: без них звук
             # расшифруется локально. Живой прогон 11.10.2026: YouTube отдал 429
             # на ссылку субтитров у всех клиентов, и падала вся команда.
-            print(f"субтитры не скачались: {exc}", file=sys.stderr)
-            print("  беру звук и расшифровываю сам", file=sys.stderr)
+            print(L(f"субтитры не скачались: {exc}", f"subtitles did not download: {exc}"), file=sys.stderr)
+            print(L("  беру звук и расшифровываю сам", "  taking the audio and transcribing it locally"),
+                  file=sys.stderr)
             raw = None
         if raw is not None:
             ext = _расширение_субтитров(raw)
@@ -588,16 +611,19 @@ def fetch(url: str, work_dir: str, *, max_height: int = 1080,
 
             try:
                 _, клиент, _формат = _с_перебором_форматов(
-                    собрать_аудио, _форматы_аудио(), "аудиодорожка",
+                    собрать_аудио, _форматы_аудио(), L("аудиодорожка", "audio track"),
                     cookies_used=bool(cookies_from_browser),
                 )
                 if клиент:
-                    print(f"аудио взято клиентом {клиент}", file=sys.stderr)
+                    print(L(f"аудио взято клиентом {клиент}", f"audio taken with the {клиент} client"),
+                          file=sys.stderr)
             except Exception as exc:
                 # Раньше ошибка глоталась молча, и расшифровка просто исчезала —
                 # человек видел индекс без транскрипта и не знал почему.
-                print(f"не удалось скачать аудио: {exc}", file=sys.stderr)
-                print("  индекс соберётся, но без расшифровки речи", file=sys.stderr)
+                print(L(f"не удалось скачать аудио: {exc}", f"could not download the audio: {exc}"),
+                      file=sys.stderr)
+                print(L("  индекс соберется, но без расшифровки речи",
+                        "  the index will be built without a speech transcript"), file=sys.stderr)
                 audio_path = None
         if audio_path and not os.path.exists(audio_path):
             audio_path = next(
@@ -628,16 +654,18 @@ def fetch(url: str, work_dir: str, *, max_height: int = 1080,
 
             форматы = _форматы_видео(max_height)
             _, клиент, формат = _с_перебором_форматов(
-                собрать_видео, форматы, "видео", cookies_used=bool(cookies_from_browser)
+                собрать_видео, форматы, L("видео", "video"), cookies_used=bool(cookies_from_browser)
             )
             if клиент:
                 # Клиенты отдают разные наборы форматов: без этой строки потом не
                 # понять, почему картинка вышла хуже запрошенной.
-                print(f"видео взято клиентом {клиент}", file=sys.stderr)
+                print(L(f"видео взято клиентом {клиент}", f"video taken with the {клиент} client"),
+                      file=sys.stderr)
             if формат != форматы[0]:
                 # Лучший формат отдал 403, и в ход пошёл запасной — без этой
                 # строки потом не понять, почему картинка вышла хуже запрошенной.
-                print(f"видео: лучший формат отдал 403, взят запасной {формат!r}",
+                print(L(f"видео: лучший формат отдал 403, взят запасной {формат!r}",
+                        f"video: the best format gave 403, the fallback {формат!r} was used"),
                       file=sys.stderr)
         if not os.path.exists(video_path):
             for name in os.listdir(work_dir):
@@ -683,16 +711,16 @@ def _fetch_kinescope(url: str, work_dir: str, *, max_height: int,
     def show(label: str, size: int):
         def cb(done: int, total: int):
             if total and (done % (16 << 20) < (1 << 20) or done >= total):
-                print(f"\r{label}: {done * 100 // total} % из {total >> 20} МБ",
+                print(f"\r{label}: {done * 100 // total} % {L('из', 'of')} {total >> 20} {L('МБ', 'MB')}",
                       end="", file=sys.stderr, flush=True)
         return cb
 
     video_path = ""
     if want_video:
         track = ks.pick_video(tracks, max_height)
-        print(f"kinescope: {track.height}p, {track.size >> 20} МБ", file=sys.stderr)
+        print(f"kinescope: {track.height}p, {track.size >> 20} {L('МБ', 'MB')}", file=sys.stderr)
         video_path = ks.download(
-            track, os.path.join(work_dir, "video.mp4"), progress=show("видео", track.size)
+            track, os.path.join(work_dir, "video.mp4"), progress=show(L("видео", "video"), track.size)
         )
         print("", file=sys.stderr)
 
@@ -713,8 +741,9 @@ def _fetch_kinescope(url: str, work_dir: str, *, max_height: int,
             )
             sub_lang, sub_auto = chosen.lang, chosen.auto
     except Exception as exc:
-        print(f"не удалось получить субтитры: {exc}", file=sys.stderr)
-        print("  расшифровка пойдёт по звуку, если он нужен", file=sys.stderr)
+        print(L(f"не удалось получить субтитры: {exc}", f"could not get the subtitles: {exc}"), file=sys.stderr)
+        print(L("  расшифровка пойдет по звуку, если он нужен",
+                "  the transcript will come from the audio if necessary"), file=sys.stderr)
 
     # Звук весит как половина видео. Не качаем его, если явно попросили не качать
     # (want_audio=False — на это решение субтитры не влияют) или если субтитры уже
@@ -723,7 +752,7 @@ def _fetch_kinescope(url: str, work_dir: str, *, max_height: int,
     audio = ks.pick_audio(tracks) if (want_audio and not sub_path) else None
     if audio:
         audio_path = ks.download(
-            audio, os.path.join(work_dir, "audio.m4a"), progress=show("звук", audio.size)
+            audio, os.path.join(work_dir, "audio.m4a"), progress=show(L("звук", "audio"), audio.size)
         )
         print("", file=sys.stderr)
 

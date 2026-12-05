@@ -1,0 +1,136 @@
+"""`frameproof install --for ...`: что и куда ставится в каждую среду.
+
+Все в подменном HOME: настоящие настройки машины тест не трогает. Внешние CLI
+(claude, codex) убраны из PATH, чтобы проверка шла по файлам, а не по их выводу.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import pytest
+
+tomllib = pytest.importorskip("tomllib")
+
+from frameproof import i18n
+from frameproof.__main__ import main
+
+
+@pytest.fixture
+def fake_home(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    monkeypatch.delenv("DSH_HOME", raising=False)
+    monkeypatch.setenv("PATH", str(tmp_path / "nobin"))
+    return tmp_path
+
+
+def _frontmatter(path):
+    text = open(path, encoding="utf-8").read()
+    assert text.startswith("---\n")
+    head = text.split("---\n")[1]
+    return dict(line.split(": ", 1) for line in head.splitlines() if ": " in line)
+
+
+def test_codex_навык_агент_mcp(fake_home, capsys):
+    assert main(["install", "--for", "codex", "--no-mcp"]) == 0
+    skill = fake_home / ".agents" / "skills" / "frameproof" / "SKILL.md"
+    assert skill.exists()
+    assert (skill.parent / "references" / "adversary.md").exists()
+    agent = fake_home / ".codex" / "agents" / "frameproof-adversary.toml"
+    data = tomllib.loads(agent.read_text(encoding="utf-8"))
+    assert data["name"] == "frameproof-adversary"
+    assert data["description"] and "CONFIRMED" in data["developer_instructions"]
+    assert data["features"] == {"shell_tool": False, "apps": False, "plugins": False,
+                                "memories": False}
+
+
+def test_antigravity_агент_и_mcp_json(fake_home, capsys):
+    cfg = fake_home / ".gemini" / "config"
+    cfg.mkdir(parents=True)
+    (cfg / "mcp_config.json").write_text(json.dumps(
+        {"mcpServers": {"other": {"command": "x"}}}), encoding="utf-8")
+    assert main(["install", "--for", "antigravity"]) == 0
+    assert (cfg / "skills" / "frameproof" / "SKILL.md").exists()
+    fm = _frontmatter(cfg / "agents" / "frameproof-adversary.md")
+    assert fm["name"] == "frameproof-adversary"
+    assert fm["mainAgent"] == "false" and fm["subagent"] == "true"
+    data = json.loads((cfg / "mcp_config.json").read_text(encoding="utf-8"))
+    assert data["mcpServers"]["other"] == {"command": "x"}, "чужой сервер потерян"
+    fp = data["mcpServers"]["frameproof"]
+    assert fp["args"][-2:] == ["frameproof", "mcp"] and os.path.isabs(fp["command"])
+    assert (cfg / "mcp_config.json.frameproof-backup").exists()
+
+
+def test_dsh_строка_mcp_в_пустом_слое(fake_home, capsys):
+    dsh = fake_home / ".dsh"
+    dsh.mkdir()
+    (dsh / "cordis.patch.yml").write_text("# comment\n[]\n", encoding="utf-8")
+    assert main(["install", "--for", "dsh"]) == 0
+    text = (dsh / "cordis.patch.yml").read_text(encoding="utf-8")
+    assert "[]" not in text.splitlines()
+    assert "'@deepseek-ai/dsh-mcp-client'" in text and "serverName: frameproof" in text
+    # Повтор без --force ничего не дублирует, с --force заменяет блок.
+    main(["install", "--for", "dsh"])
+    main(["install", "--for", "dsh", "--force"])
+    text = (dsh / "cordis.patch.yml").read_text(encoding="utf-8")
+    assert text.count("id: mcp-frameproof") == 1
+    yaml = pytest.importorskip("yaml")
+    data = yaml.safe_load(text)
+    assert isinstance(data, list) and data[0]["insert"][0]["id"] == "mcp-frameproof"
+
+
+def test_dsh_не_портит_чужой_слой(fake_home, capsys):
+    dsh = fake_home / ".dsh"
+    dsh.mkdir()
+    own = "- id: agent-default-model\n  config:\n    model: deepseek-v4-pro\n"
+    (dsh / "cordis.patch.yml").write_text(own, encoding="utf-8")
+    main(["install", "--for", "dsh"])
+    text = (dsh / "cordis.patch.yml").read_text(encoding="utf-8")
+    assert text.startswith(own.rstrip())
+    yaml = pytest.importorskip("yaml")
+    data = yaml.safe_load(text)
+    assert len(data) == 2
+
+
+def test_codex_и_dsh_делят_один_навык(fake_home, capsys):
+    main(["install", "--for", "codex,dsh", "--no-mcp"])
+    out = capsys.readouterr().out
+    assert out.count("frameproof/SKILL.md") == 0
+    assert (fake_home / ".agents" / "skills" / "frameproof").is_dir()
+
+
+def test_язык_навыка_следует_языку_вывода(fake_home, capsys):
+    i18n.set_lang("en")
+    main(["install", "--for", "antigravity", "--no-mcp"])
+    text = (fake_home / ".gemini" / "config" / "skills" / "frameproof" / "SKILL.md").read_text(
+        encoding="utf-8")
+    assert "Watches a video" in text
+    i18n.set_lang("ru")
+    main(["install", "--for", "antigravity", "--no-mcp", "--force"])
+    text = (fake_home / ".gemini" / "config" / "skills" / "frameproof" / "SKILL.md").read_text(
+        encoding="utf-8")
+    assert "Смотрит видео" in text
+
+
+def test_dry_run_ничего_не_пишет(fake_home, capsys):
+    main(["install", "--for", "all", "--dry-run"])
+    assert not (fake_home / ".agents").exists()
+    assert not (fake_home / ".gemini").exists()
+
+
+def test_неизвестная_среда(fake_home, capsys):
+    assert main(["install", "--for", "cursor"]) == 1
+    assert "cursor" in capsys.readouterr().err
+
+
+def test_описание_навыка_влезает_в_лимиты():
+    """DeepSeek Harness режет описание навыка длиннее 500 знаков."""
+    import re
+
+    root = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frameproof", "assets")
+    for name in ("skill", "skill-en"):
+        text = open(os.path.join(root, name, "SKILL.md"), encoding="utf-8").read()
+        desc = re.search(r"^description: (.+)$", text, re.M).group(1)
+        assert len(desc) <= 500, (name, len(desc))

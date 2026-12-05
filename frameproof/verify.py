@@ -23,6 +23,7 @@ import re
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 
+from .i18n import L
 from .util import parse_tc, plural, tc_short
 
 #: Насколько тайм-код в метке может расходиться с реальным моментом кадра.
@@ -256,8 +257,10 @@ def extract_claims(answer: str) -> list[Claim]:
                       line_no=line_no, untagged=True)
             c.findings.append(Finding(
                 "UNTAGGED", WARN,
-                "строка про экран без метки [MM:SS / fNNNN] — проверить её нельзя. "
-                "Поставь метку кадра или скажи, что это по звуку"))
+                L("строка про экран без метки [MM:SS / fNNNN], проверить ее нельзя. "
+                  "Поставь метку кадра или скажи, что это по звуку",
+                  "a screen claim with no tag [MM:SS / fNNNN] cannot be checked. "
+                  "Add a frame tag or say that it is from the audio")))
             claims.append(c)
     for c in claims:
         c.quotes = [q for pair in _QUOTES.findall(c.text) for q in pair if q]
@@ -293,10 +296,14 @@ def audit(answer: str, index_dir: str) -> list[Claim]:
     if чужой_индекс and claims:
         claims[0].findings.append(Finding(
             "INDEX_MISMATCH", FAIL,
-            f"разбор писался по сборке {заявленный}, а проверяется против {текущий}. "
-            f"Номера кадров в разных сборках указывают на разные моменты, поэтому "
-            f"расхождения времени ниже ожидаемы. Пересоберите разбор или возьмите "
-            f"ту сборку индекса, по которой он написан",
+            L(f"разбор писался по сборке {заявленный}, а проверяется против {текущий}. "
+              f"Номера кадров в разных сборках указывают на разные моменты, поэтому "
+              f"расхождения времени ниже ожидаемы. Пересоберите разбор или возьмите "
+              f"ту сборку индекса, по которой он написан",
+              f"the answer was written for build {заявленный}, but it is checked against "
+              f"{текущий}. Frame IDs in different builds point to different moments, so the "
+              f"time differences below are expected. Rewrite the answer or use the index "
+              f"build that it was written for"),
         ))
     for c in claims:
         frame = frames.get(c.frame_id) if c.frame_id else None
@@ -307,39 +314,50 @@ def audit(answer: str, index_dir: str) -> list[Claim]:
         if c.frame_id and frame is None:
             c.findings.append(Finding(
                 "FRAME_NOT_FOUND", FAIL,
-                f"кадра {c.frame_id} в индексе нет: ссылка выдумана",
+                L(f"кадра {c.frame_id} в индексе нет: ссылка выдумана",
+                  f"there is no frame {c.frame_id} in the index: the reference is invented"),
             ))
 
         if frame is not None and not bad_tc and abs(frame["t"] - c.t) > TIME_TOLERANCE:
-            хвост = (" — но индекс другой, см. INDEX_MISMATCH выше"
+            хвост = (L(", но индекс другой, см. INDEX_MISMATCH выше",
+                       ", but the index is different, see INDEX_MISMATCH above")
                      if чужой_индекс else "")
             c.findings.append(Finding(
                 "TIME_MISMATCH", WARN if чужой_индекс else FAIL,
-                f"метка говорит {tc_short(c.t)}, а кадр {c.frame_id} снят "
-                f"в {tc_short(frame['t'])}{хвост}",
+                L(f"метка говорит {tc_short(c.t)}, а кадр {c.frame_id} снят "
+                  f"в {tc_short(frame['t'])}{хвост}",
+                  f"the tag says {tc_short(c.t)}, but frame {c.frame_id} is at "
+                  f"{tc_short(frame['t'])}{хвост}"),
             ))
 
         window = index.get("window")
         if window and not bad_tc and not (window["from"] - TIME_TOLERANCE <= c.t <= window["to"] + TIME_TOLERANCE):
             c.findings.append(Finding(
                 "OUTSIDE_WINDOW", FAIL,
-                f"индекс собран по окну {tc_short(window['from'])}–{tc_short(window['to'])}, "
-                f"а момент {tc_short(c.t)} вне его: кадров там нет вовсе",
+                L(f"индекс собран по окну {tc_short(window['from'])}–{tc_short(window['to'])}, "
+                  f"а момент {tc_short(c.t)} вне его: кадров там нет вовсе",
+                  f"the index covers the window {tc_short(window['from'])}–{tc_short(window['to'])}, "
+                  f"and the moment {tc_short(c.t)} is outside it: there are no frames there"),
             ))
         in_gap = None if bad_tc else next(
             (g for g in gaps if g["from"] <= c.t <= g["to"]), None)
         if in_gap is not None:
             c.findings.append(Finding(
                 "IN_COVERAGE_GAP", FAIL,
-                f"момент попал в участок {in_gap['tc']}, откуда кадров не извлекалось",
+                L(f"момент попал в участок {in_gap['tc']}, откуда кадров не извлекалось",
+                  f"the moment is in the stretch {in_gap['tc']}, which has no frames"),
             ))
 
         if frame is not None and c.frame_id not in served:
-            детали = (f"кадр {c.frame_id} выдавался только миниатюрой в обзорном листе: "
-                      f"для утверждения его надо открыть целиком"
+            детали = (L(f"кадр {c.frame_id} выдавался только миниатюрой в обзорном листе: "
+                        f"для утверждения его надо открыть целиком",
+                        f"frame {c.frame_id} was given only as a thumbnail on a sheet: "
+                        f"open the full frame before you make a claim")
                       if c.frame_id in thumbs else
-                      f"кадр {c.frame_id} есть в индексе, но команда frames его не выдавала: "
-                      f"проверь, видела ли модель этот кадр")
+                      L(f"кадр {c.frame_id} есть в индексе, но команда frames его не выдавала: "
+                        f"проверь, видела ли модель этот кадр",
+                        f"frame {c.frame_id} is in the index, but the frames command did not "
+                        f"give it: check if the model saw this frame"))
             c.findings.append(Finding("NEVER_OPENED", WARN, детали))
 
         # Время не прочитано — сверять цитату с речью «рядом» не с чем.
@@ -356,20 +374,24 @@ def audit(answer: str, index_dir: str) -> list[Claim]:
             if frame is not None and ocr:
                 c.findings.append(Finding(
                     "QUOTE_NOT_ON_SCREEN", WARN,
-                    f"цитаты «{quote[:60]}» нет ни в тексте кадра, ни в речи рядом",
+                    L(f"цитаты «{quote[:60]}» нет ни в тексте кадра, ни в речи рядом",
+                      f"the quote \"{quote[:60]}\" is not in the frame text or in the speech near it"),
                 ))
             elif near:
                 c.findings.append(Finding(
                     "QUOTE_NOT_IN_SPEECH", WARN,
-                    f"цитаты «{quote[:60]}» нет в транскрипте рядом с этим моментом",
+                    L(f"цитаты «{quote[:60]}» нет в транскрипте рядом с этим моментом",
+                      f"the quote \"{quote[:60]}\" is not in the transcript near this moment"),
                 ))
             else:
                 # Раньше здесь не писалось ничего, и вердикт выходил ✓: цитату
                 # «подтверждало» отсутствие любых данных.
                 c.findings.append(Finding(
                     "QUOTE_UNCHECKED", WARN,
-                    f"цитату «{quote[:60]}» проверить нечем: у кадра нет текста OCR "
-                    f"(индекс собран без --ocr?) и рядом нет речи",
+                    L(f"цитату «{quote[:60]}» проверить нечем: у кадра нет текста OCR "
+                      f"(индекс собран без --ocr?) и рядом нет речи",
+                      f"nothing to check the quote \"{quote[:60]}\" with: the frame has no OCR text "
+                      f"(was the index built without --ocr?) and there is no speech near it"),
                 ))
     return claims
 
@@ -406,16 +428,20 @@ def plan_second_look(claims: list[Claim], index_dir: str, *, limit: int = 8) -> 
 
 def render(claims: list[Claim], *, index_dir: str = "") -> str:
     if not claims:
-        return (
-            "Меток [MM:SS / fNNNN] в разборе не найдено — проверять нечего.\n"
-            "Скилл требует помечать каждое утверждение об экране; без меток разбор "
-            "непроверяем в принципе."
+        return L(
+            "Меток [MM:SS / fNNNN] в разборе не найдено, проверять нечего.\n"
+            "Навык требует помечать каждое утверждение об экране: без меток разбор "
+            "проверить нельзя.",
+            "The answer has no tags [MM:SS / fNNNN], so there is nothing to check.\n"
+            "The skill requires a tag on each screen claim: an answer with no tags "
+            "cannot be checked."
         )
-    lines = ["АУДИТ УТВЕРЖДЕНИЙ", "─" * 17]
+    head = L("АУДИТ УТВЕРЖДЕНИЙ", "CLAIM AUDIT")
+    lines = [head, "─" * len(head)]
     mark = {OK: "✓", WARN: "?", FAIL: "✗"}
     for c in claims:
         if c.untagged:
-            ref = "без метки"
+            ref = L("без метки", "no tag")
         else:
             ref = (tc_short(c.t) if c.has_time else c.tc_raw) + (
                 f" / {c.frame_id}" if c.frame_id else "")
@@ -426,24 +452,32 @@ def render(claims: list[Claim], *, index_dir: str = "") -> str:
     warns = sum(1 for c in claims if c.severity == WARN)
     lines += [
         "",
-        f"утверждений: {len(claims)}   провалов: {fails}   вопросов: {warns}",
+        L(f"утверждений: {len(claims)}   провалов: {fails}   вопросов: {warns}",
+          f"claims: {len(claims)}   failures: {fails}   questions: {warns}"),
     ]
     if fails:
-        lines.append("Провалы: ссылка сломана, это не спорное мнение. Их надо чинить.")
+        lines.append(L("Провалы: ссылка сломана, это не спорное мнение. Их надо чинить.",
+                       "Failures: the reference is broken; this is not a matter of opinion. Fix them."))
     if warns:
-        lines.append("Вопросы: повод посмотреть кадр глазами, это не приговор.")
+        lines.append(L("Вопросы: повод посмотреть кадр глазами, это не приговор.",
+                       "Questions: a reason to look at the frame yourself, not a verdict."))
     untagged = sum(1 for c in claims if c.untagged)
     if untagged:
-        lines.append(
+        lines.append(L(
             f"строк про экран без метки: {untagged}. Их нельзя проверить ни механикой, "
-            "ни вторым взглядом — поставь метку [MM:SS / fNNNN].")
+            "ни вторым взглядом: поставь метку [MM:SS / fNNNN].",
+            f"screen claims with no tag: {untagged}. Neither the mechanical check nor the "
+            "second look can check them: add a tag [MM:SS / fNNNN]."))
     remaining = sum(1 for c in claims if c.needs_second_look)
     if remaining:
         lines += [
             "",
-            f"механика молчит по {remaining} "
-            f"{plural(remaining, 'утверждению', 'утверждениям', 'утверждениям')}: "
-            "смысл она проверить не может.",
-            f"Слепой второй взгляд:  frameproof verify <файл> --out {index_dir or '<индекс>'} --plan",
+            L(f"механика молчит по {remaining} "
+              f"{plural(remaining, 'утверждению', 'утверждениям', 'утверждениям')}: "
+              "смысл она проверить не может.",
+              f"the mechanical check says nothing about {remaining} "
+              f"claim{'' if remaining == 1 else 's'}: it cannot check meaning."),
+            L("Слепой второй взгляд:  ", "Blind second look:  ")
+            + f"frameproof verify <{L('файл', 'file')}> --out {index_dir or L('<индекс>', '<index>')} --plan",
         ]
     return "\n".join(lines)

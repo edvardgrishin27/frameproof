@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .i18n import L
 import os
 import re
 import shutil
@@ -69,7 +70,8 @@ def parse_tc(value: str) -> float:
         return float(value)
     parts = value.split(":")
     if not all(re.fullmatch(r"\d+(\.\d+)?", p) for p in parts) or len(parts) > 3:
-        raise ValueError(f"не понял тайм-код: {value!r} (ожидаю 4:12, 1:04:12 или 252)")
+        raise ValueError(L(f"не понял тайм-код: {value!r} (ожидаю 4:12, 1:04:12 или 252)",
+                           f"cannot read the timestamp {value!r} (expected 4:12, 1:04:12 or 252)"))
     # Секунд 60 и больше не бывает ни в какой записи, и минут сверх 59 не бывает
     # в часовой. Раньше лишнее молча переливалось в старший разряд: «99:99»
     # превращалось в «1:40:39», и опечатка автора уезжала в правдоподобный момент,
@@ -78,11 +80,14 @@ def parse_tc(value: str) -> float:
     # люди пишут постоянно, и ломать это значит чинить не ту проблему.
     if float(parts[-1]) >= 60:
         raise ValueError(
-            f"не понял тайм-код: {value!r} — секунд не бывает больше 59. "
-            f"Возможно, опечатка в метке разбора")
+            L(f"не понял тайм-код: {value!r}: секунд не бывает больше 59. "
+              f"Возможно, опечатка в метке разбора",
+              f"cannot read the timestamp {value!r}: seconds cannot be more than 59. "
+              f"Maybe the tag in the answer has a typo"))
     if len(parts) == 3 and float(parts[1]) >= 60:
         raise ValueError(
-            f"не понял тайм-код: {value!r} — в записи Ч:ММ:СС минут не бывает больше 59")
+            L(f"не понял тайм-код: {value!r}: в записи Ч:ММ:СС минут не бывает больше 59",
+              f"cannot read the timestamp {value!r}: in H:MM:SS, minutes cannot be more than 59"))
     total = 0.0
     for p in parts:
         total = total * 60 + float(p)

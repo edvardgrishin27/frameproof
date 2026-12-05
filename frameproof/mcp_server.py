@@ -1,0 +1,229 @@
+"""MCP-сервер FrameProof (stdio): те же команды, что и в терминале, плюс картинки кадров.
+
+Зачем отдельный сервер, если есть CLI. Не во всех средах агент умеет открыть
+картинку с диска: у одних нет такого инструмента, у других он есть только у
+части моделей. MCP отдает кадр прямо в ответе инструмента, как картинку.
+
+Команды зовутся теми же функциями, что и CLI, а их вывод перехватывается:
+так текст ответа совпадает с терминалом слово в слово, и `verify` видит тот же
+журнал выдачи кадров (served.jsonl).
+
+`index` идет минутами, а среды режут вызов инструмента по таймауту (в Codex по
+умолчанию это минута). Поэтому индекс строится отдельным процессом: инструмент
+ждет до `wait_seconds` и, если не успел, отвечает «еще строится» и называет
+папку, а `frameproof_status` потом сообщает, готово ли.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import io
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+
+try:  # SDK 2.x
+    from mcp.server.mcpserver import Image, MCPServer as _Server
+except ImportError:  # SDK 1.x
+    from mcp.server.fastmcp import FastMCP as _Server  # type: ignore[no-redef]
+    from mcp.server.fastmcp import Image  # type: ignore[no-redef]
+
+from . import __version__
+from .i18n import L
+
+INSTRUCTIONS = (
+    "FrameProof lets you watch a video. Order: frameproof_index (link or file) -> "
+    "frameproof_search (speech and screen text, no images) -> frameproof_frames (images, "
+    "only for the moments you need, 4-8 at a time) -> answer with a tag [MM:SS / fNNNN] "
+    "for each screen claim and the build tag 'Index: idx_...' on the first line -> "
+    "frameproof_verify. Never say what was on the screen if you did not see the frame. "
+    "If the report names a stretch with no frame, say so."
+)
+
+server = _Server("frameproof", instructions=INSTRUCTIONS)
+
+#: Процессы индексации, запущенные этим сервером: папка индекса -> процесс.
+_jobs: dict[str, subprocess.Popen] = {}
+
+_IMG = re.compile(r"(\S+\.(?:jpg|jpeg|png))\b")
+
+
+def _run(func, **kwargs) -> tuple[int, str]:
+    """Вызвать команду CLI и вернуть код и весь ее вывод (stdout + stderr)."""
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+        try:
+            code = func(argparse.Namespace(**kwargs))
+        except SystemExit as exc:  # argparse и ранние выходы
+            code = int(exc.code or 0)
+        except Exception as exc:  # noqa: BLE001 ошибка должна дойти до агента текстом
+            print(L("ошибка: ", "error: ") + str(exc))
+            code = 1
+    return code, buf.getvalue().rstrip()
+
+
+def _index_dir(target: str, out: str | None) -> str:
+    from .pipeline import _work_dir
+
+    return os.path.abspath(os.path.expanduser(_work_dir(target, out)))
+
+
+def _log_path(out_dir: str) -> str:
+    return os.path.join(out_dir, "mcp-index.log")
+
+
+def _tail(path: str, lines: int = 40) -> str:
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            return "".join(fh.readlines()[-lines:]).rstrip()
+    except OSError:
+        return ""
+
+
+def _status_text(out_dir: str) -> str:
+    job = _jobs.get(out_dir)
+    log = _tail(_log_path(out_dir))
+    if job is not None and job.poll() is None:
+        return L(f"индекс еще строится: {out_dir}\nпоследние строки:\n{log}\n\n"
+                 "Подождите и вызовите frameproof_status снова.",
+                 f"the index is still being built: {out_dir}\nlast lines:\n{log}\n\n"
+                 "Wait, then call frameproof_status again.")
+    if job is not None and job.returncode != 0:
+        return L(f"индексация завершилась с ошибкой (код {job.returncode}):\n{log}",
+                 f"indexing failed (exit code {job.returncode}):\n{log}")
+    if os.path.exists(os.path.join(out_dir, "index.json")):
+        return L(f"индекс готов: {out_dir}\n\n{log}", f"the index is ready: {out_dir}\n\n{log}")
+    return L(f"индекса в {out_dir} нет. Вызовите frameproof_index.",
+             f"there is no index in {out_dir}. Call frameproof_index.")
+
+
+@server.tool()
+def frameproof_index(target: str, ocr: bool = True, max_gap: float = 15.0,
+                     lang: str | None = None, subs: str | None = None,
+                     t_from: str | None = None, t_to: str | None = None,
+                     out: str | None = None, wait_seconds: int = 45) -> str:
+    """Build the index of a video: frames, speech, screen text. Gives no images.
+
+    target: a link (YouTube, Loom, Kinescope...) or a path to a local video file.
+    ocr: read the text on the frames (macOS built in). lang: speech language if there are
+    no subtitles, for example "en". subs: path to subtitles (.vtt/.srt/.json3).
+    t_from/t_to: index only a part, for example "10:00" and "25:00".
+    A long video takes minutes: if the index is not ready after wait_seconds, the tool
+    returns the index folder; then call frameproof_status with it.
+    """
+    out_dir = _index_dir(target, out)
+    os.makedirs(out_dir, exist_ok=True)
+    job = _jobs.get(out_dir)
+    if job is not None and job.poll() is None:
+        return _status_text(out_dir)
+    cmd = [sys.executable, "-m", "frameproof", "index", target, "--out", out_dir,
+           "--max-gap", str(max_gap)]
+    if ocr:
+        cmd.append("--ocr")
+    for flag, value in (("--lang", lang), ("--subs", subs), ("--from", t_from), ("--to", t_to)):
+        if value:
+            cmd += [flag, value]
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    with open(_log_path(out_dir), "w", encoding="utf-8") as log:
+        _jobs[out_dir] = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT,
+                                          stdin=subprocess.DEVNULL, env=env)
+    deadline = time.time() + max(0, min(wait_seconds, 240))
+    while time.time() < deadline and _jobs[out_dir].poll() is None:
+        time.sleep(0.5)
+    return _status_text(out_dir)
+
+
+@server.tool()
+def frameproof_status(index_folder: str) -> str:
+    """Show whether the index build started by frameproof_index is finished."""
+    return _status_text(os.path.abspath(os.path.expanduser(index_folder)))
+
+
+@server.tool()
+def frameproof_report(index_folder: str) -> str:
+    """Show the coverage of an index: frames, the longest stretch with no frame, transcript."""
+    from .__main__ import cmd_report
+
+    return _run(cmd_report, out=os.path.expanduser(index_folder))[1]
+
+
+@server.tool()
+def frameproof_search(index_folder: str, query: str, limit: int = 20) -> str:
+    """Search the speech and the screen text. Returns lines with timestamps, no images."""
+    from .__main__ import cmd_search
+
+    return _run(cmd_search, out=os.path.expanduser(index_folder), query=query, limit=limit)[1]
+
+
+@server.tool()
+def frameproof_frames(index_folder: str, at: str | None = None, ids: str | None = None,
+                      count: int = 1, exact: bool = False, sheet: bool = False,
+                      t_from: str | None = None, t_to: str | None = None) -> list:
+    """Give frames as images. The only tool that returns images.
+
+    at: a moment such as "4:12"; ids: frame IDs such as "f0043,f0044";
+    exact: take a frame exactly at `at`; sheet: 16 thumbnails of a part from t_from to t_to.
+    Cite each frame in the answer with its tag [MM:SS / fNNNN].
+    """
+    from .__main__ import cmd_frames
+
+    out_dir = os.path.expanduser(index_folder)
+    code, text = _run(cmd_frames, out=out_dir, at=at, ids=ids, count=count, exact=exact,
+                      sheet=sheet, t_from=t_from, t_to=t_to)
+    result: list = [text]
+    if code != 0:
+        return result
+    seen: set[str] = set()
+    for m in _IMG.finditer(text):
+        path = os.path.expanduser(m.group(1))
+        if not os.path.isabs(path):
+            path = os.path.join(out_dir, path)
+        if path in seen or not os.path.exists(path):
+            continue
+        seen.add(path)
+        result.append(Image(path=path))
+    return result
+
+
+@server.tool()
+def frameproof_caption(index_folder: str, frame_id: str, text: str) -> str:
+    """Save a note for a frame after you saw it. Search finds the note; it is not evidence."""
+    from .__main__ import cmd_caption
+
+    return _run(cmd_caption, out=os.path.expanduser(index_folder), frame_id=frame_id, text=text)[1]
+
+
+@server.tool()
+def frameproof_verify(index_folder: str, answer: str, plan: bool = False, limit: int = 8) -> str:
+    """Check each [MM:SS / fNNNN] tag in an answer against the index, with no model.
+
+    answer: the answer text itself, or a path to a file with it.
+    plan: give JSON tasks for a blind reviewer instead of the report.
+    """
+    from .__main__ import cmd_verify
+
+    out_dir = os.path.expanduser(index_folder)
+    path = os.path.expanduser(answer)
+    tmp = None
+    if not (len(answer) < 1024 and "\n" not in answer and os.path.isfile(path)):
+        fd, tmp = tempfile.mkstemp(suffix=".md", prefix="frameproof-answer-")
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(answer)
+        path = tmp
+    try:
+        return _run(cmd_verify, out=out_dir, answer=path, json=False, plan=plan, limit=limit)[1]
+    finally:
+        if tmp:
+            os.unlink(tmp)
+
+
+def main() -> int:
+    server.run()
+    return 0
+
+
+__all__ = ["server", "main", "__version__"]

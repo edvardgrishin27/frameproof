@@ -23,6 +23,7 @@
 
 from __future__ import annotations
 
+from .i18n import L
 import locale
 import os
 import shlex
@@ -217,8 +218,9 @@ def annotate_index(
     errors: list[str] = []
     texts = recognize(targets, cache_dir=binary_cache_dir(), command=command, errors=errors)
     if errors:
-        print("⚠ распознавание не отработало: " + "; ".join(errors[:3])
-              + (f" и ещё {len(errors) - 3}" if len(errors) > 3 else ""), file=sys.stderr)
+        print(L("⚠ распознавание не отработало: ", "⚠ text recognition failed: ") + "; ".join(errors[:3])
+              + (L(f" и еще {len(errors) - 3}", f" and {len(errors) - 3} more") if len(errors) > 3 else ""),
+              file=sys.stderr)
     if not texts:
         return 0
 

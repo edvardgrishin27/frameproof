@@ -14,13 +14,15 @@ def test_копии_скилла_совпадают():
     Разъехавшись, они дадут разное поведение в разных хостах — и никто этого не заметит,
     пока пользователь не пожалуется, что «в Cursor работает иначе».
     """
-    packaged = os.path.join(ROOT, "frameproof", "assets", "skill", "SKILL.md")
-    shipped = os.path.join(ROOT, "skills", "frameproof", "SKILL.md")
-    with open(packaged, encoding="utf-8") as a, open(shipped, encoding="utf-8") as b:
-        assert a.read() == b.read(), (
-            "копии SKILL.md разошлись — обновите skills/frameproof/SKILL.md "
-            "из frameproof/assets/skill/SKILL.md"
-        )
+    # skills/ для npx раздает английский навык; русский лежит в assets/skill
+    # (туда смотрят симлинки, поставленные прежними версиями).
+    for rel in ("SKILL.md", os.path.join("references", "adversary.md")):
+        packaged = os.path.join(ROOT, "frameproof", "assets", "skill-en", rel)
+        shipped = os.path.join(ROOT, "skills", "frameproof", rel)
+        with open(packaged, encoding="utf-8") as a, open(shipped, encoding="utf-8") as b:
+            assert a.read() == b.read(), (
+                f"копии {rel} разошлись: обновите skills/frameproof из frameproof/assets/skill-en"
+            )
 
 
 def test_версия_в_манифесте_совпадает_с_пакетом():

@@ -6,6 +6,7 @@ import json
 import os
 from dataclasses import dataclass
 
+from .i18n import L
 from .util import run, which
 
 
@@ -79,13 +80,15 @@ def probe(path: str) -> VideoInfo:
         # Сырой дамп команды человеку ничего не говорит. Причина — в stderr ffprobe:
         # «moov atom not found» значит, что файл обрезан или ещё дописывается.
         why = (proc.stderr or "").strip().splitlines()
-        raise ValueError(f"ffprobe не смог прочитать файл {path}: "
-                         f"{why[-1] if why else 'код ' + str(proc.returncode)}. "
-                         "Файл повреждён, обрезан или ещё записывается?")
+        reason = why[-1] if why else L("код ", "exit code ") + str(proc.returncode)
+        raise ValueError(L(f"ffprobe не смог прочитать файл {path}: {reason}. "
+                           "Файл поврежден, обрезан или еще записывается?",
+                           f"ffprobe cannot read the file {path}: {reason}. "
+                           "Is the file damaged, cut, or still being written?"))
     data = json.loads(proc.stdout or "{}")
     streams = data.get("streams") or []
     if not streams:
-        raise ValueError(f"в файле нет видеодорожки: {path}")
+        raise ValueError(L(f"в файле нет видеодорожки: {path}", f"the file has no video track: {path}"))
     st = streams[0]
 
     r_fps = _ratio(st.get("r_frame_rate"))
@@ -101,7 +104,8 @@ def probe(path: str) -> VideoInfo:
     stream = _ratio(st.get("duration"))
     duration = stream or container
     if duration <= 0:
-        raise ValueError(f"ffprobe не смог определить длительность: {path}")
+        raise ValueError(L(f"ffprobe не смог определить длительность: {path}",
+                           f"ffprobe cannot find the duration: {path}"))
 
     # Заметное расхождение между номинальным и средним fps — признак VFR.
     # Для VFR тайм-коды НЕЛЬЗЯ считать как номер_кадра / fps: они поедут.

@@ -12,6 +12,7 @@ import os
 import re
 import sys
 
+from .i18n import L
 from .util import display_path, parse_tc, plural, slugify, tc_short
 
 
@@ -137,24 +138,27 @@ def cmd_index(args: argparse.Namespace) -> int:
         from .transcribe import from_subtitles
 
         if not os.path.exists(args.subs):
-            print(f"не нашёл файл субтитров: {args.subs}", file=sys.stderr)
+            print(L(f"не нашел файл субтитров: {args.subs}", f"subtitle file not found: {args.subs}"),
+                  file=sys.stderr)
             return 2
         transcript = _nonempty(from_subtitles(args.subs, lang=args.lang), args.subs, args)
         if transcript is not None:
             n = len(transcript.segments)
-            print(f"субтитры: {args.subs}, {n} {plural(n, 'реплика', 'реплики', 'реплик')}",
-                  file=sys.stderr)
+            print(L(f"субтитры: {args.subs}, {n} {plural(n, 'реплика', 'реплики', 'реплик')}",
+                    f"subtitles: {args.subs}, {n} segment{'' if n == 1 else 's'}"), file=sys.stderr)
 
     if not os.path.exists(args.target) and not _похоже_на_ссылку(args.target):
         # Опечатка в пути раньше уезжала «качаться» и падала на «нужен yt-dlp».
-        print(f"файл не найден: {display_path(args.target)}. Если это ссылка — "
-              "дайте её целиком, с https://", file=sys.stderr)
+        print(L(f"файл не найден: {display_path(args.target)}. Если это ссылка, "
+                "дайте ее целиком, с https://",
+                f"file not found: {display_path(args.target)}. If it is a link, "
+                "give the full link with https://"), file=sys.stderr)
         return 2
     if not os.path.exists(args.target):
         from .fetch import fetch
 
         source_url = args.target
-        print(f"качаю: {args.target}", file=sys.stderr)
+        print(L("качаю: ", "downloading: ") + args.target, file=sys.stderr)
         got = fetch(
             args.target, out_dir, max_height=args.max_height,
             want_audio=not (args.no_transcribe or transcript is not None),
@@ -170,14 +174,16 @@ def cmd_index(args: argparse.Namespace) -> int:
                 got.subtitle_path, auto=got.subtitle_auto, lang=got.subtitle_lang
             ), got.subtitle_path, args)
             if transcript is not None:
-                kind = "авто" if got.subtitle_auto else "ручные"
+                kind = (L("авто", "automatic") if got.subtitle_auto else L("ручные", "manual"))
                 n = len(transcript.segments)
-                print(f"субтитры: {kind}, {got.subtitle_lang}, "
-                      f"{n} {plural(n, 'реплика', 'реплики', 'реплик')}", file=sys.stderr)
+                print(L(f"субтитры: {kind}, {got.subtitle_lang}, "
+                        f"{n} {plural(n, 'реплика', 'реплики', 'реплик')}",
+                        f"subtitles: {kind}, {got.subtitle_lang}, {n} segment{'' if n == 1 else 's'}"),
+                      file=sys.stderr)
 
     info = probe(video_path)
     print(
-        f"видео: {info.width}x{info.height} {info.fps:.2f} к/с "
+        L("видео: ", "video: ") + f"{info.width}x{info.height} {info.fps:.2f} {L('к/с', 'fps')} "
         f"{tc_short(info.duration)}{' VFR' if info.vfr else ''}",
         file=sys.stderr,
     )
@@ -197,15 +203,17 @@ def cmd_index(args: argparse.Namespace) -> int:
             s for s in transcript.segments if s.t1 >= a and s.t0 <= b])
     if transcript is None and not args.no_transcribe:
         print(
-            "⚠ транскрипта нет — искать по речи будет нечему. "
-            "Текст с экрана всё равно доступен: добавьте --ocr.",
+            L("⚠ транскрипта нет: искать по речи будет нечему. "
+              "Текст с экрана все равно доступен: добавьте --ocr.",
+              "⚠ there is no transcript: speech search will find nothing. "
+              "Screen text is still available: add --ocr."),
             file=sys.stderr,
         )
 
     if args.fast:
-        print("быстрый проход: только ключевые кадры...", file=sys.stderr)
+        print(L("быстрый проход: только ключевые кадры...", "fast pass: keyframes only..."), file=sys.stderr)
     else:
-        print("анализирую изменения экрана...", file=sys.stderr)
+        print(L("анализирую изменения экрана...", "analyzing screen changes..."), file=sys.stderr)
     from .analyze import FastModeUnreliable
 
     start, end = window or (0.0, info.duration)
@@ -214,14 +222,18 @@ def cmd_index(args: argparse.Namespace) -> int:
         # если probe занизил длительность.
         sig = analyze(info, fast=args.fast, start=start, end=end if window else None)
     except FastModeUnreliable as exc:
-        print(f"⚠ быстрый проход ненадёжен ({exc}) — делаю полный", file=sys.stderr)
+        print(L(f"⚠ быстрый проход ненадежен ({exc}), делаю полный",
+                f"⚠ the fast pass is not reliable ({exc}), doing the full pass"), file=sys.stderr)
         sig = analyze(info, fast=False, start=start, end=end if window else None)
     # Декод мог оборваться на битом файле: анализ дошёл до середины и замолчал.
     # Кадры дальше поставит только сетка — об этом надо сказать вслух.
     if not args.fast and len(sig.times) and end - sig.times[-1] > DECODE_SLACK:
-        print(f"⚠ декод оборвался на {tc_short(sig.times[-1])} из {tc_short(end)}: "
-              "дальше смены экрана не отслеживались, кадры там только по сетке, "
-              "а снять их может не выйти — смотри отчёт покрытия", file=sys.stderr)
+        print(L(f"⚠ декод оборвался на {tc_short(sig.times[-1])} из {tc_short(end)}: "
+                "дальше смены экрана не отслеживались, кадры там только по сетке, "
+                "а снять их может не выйти, смотри отчет покрытия",
+                f"⚠ decoding stopped at {tc_short(sig.times[-1])} of {tc_short(end)}: "
+                "screen changes after it were not tracked, frames there follow only the grid "
+                "and may fail to extract; see the coverage report"), file=sys.stderr)
 
     cues: list[float] = []
     if transcript is not None and not args.no_cues:
@@ -229,28 +241,31 @@ def cmd_index(args: argparse.Namespace) -> int:
 
         cues = pointing_cues(transcript)
         if cues:
-            print(f"якорей по речи («вот здесь», «смотрите»): {len(cues)}", file=sys.stderr)
+            print(L(f"якорей по речи («вот здесь», «смотрите»): {len(cues)}",
+                    f"speech anchors (\"right here\", \"look\"): {len(cues)}"), file=sys.stderr)
 
     sel = select_frames(
         sig, end, max_gap=args.max_gap, cap=args.max_frames, cues=cues, start=start
     )
-    print(f"извлекаю {len(sel.picks)} "
-          f"{plural(len(sel.picks), 'кадр', 'кадра', 'кадров')}...", file=sys.stderr)
+    print(L(f"извлекаю {len(sel.picks)} {plural(len(sel.picks), 'кадр', 'кадра', 'кадров')}...",
+            f"extracting {len(sel.picks)} frame{'' if len(sel.picks) == 1 else 's'}..."), file=sys.stderr)
     frames = extract(info, sel.picks, os.path.join(out_dir, "frames"), width=args.width)
     # Дальше — только то, что легло на диск: покрытие, отчёт и OCR-копия считаются
     # по снятым кадрам, а не по плану.
     sel = keep_extracted(sel, [f.t for f in frames])
     if sel.missing:
-        print(f"⚠ не удалось снять {sel.missing} "
-              f"{plural(sel.missing, 'кадр', 'кадра', 'кадров')} — "
-              "их места будут в отчёте как «БЕЗ КАДРА», если разрыв больше цели",
+        print(L(f"⚠ не удалось снять {sel.missing} "
+                f"{plural(sel.missing, 'кадр', 'кадра', 'кадров')}: "
+                "их места будут в отчете как «БЕЗ КАДРА», если разрыв больше цели",
+                f"⚠ could not take {sel.missing} frame{'' if sel.missing == 1 else 's'}: "
+                "the report shows their places as \"NO FRAME\" if the gap is over the target"),
               file=sys.stderr)
 
     if args.ocr:
         from . import ocr as ocr_mod
 
         if ocr_mod.available(args.ocr_command):
-            print("распознаю текст на кадрах...", file=sys.stderr)
+            print(L("распознаю текст на кадрах...", "reading the text on the frames..."), file=sys.stderr)
 
     index = write(
         out_dir,
@@ -276,40 +291,46 @@ def cmd_index(args: argparse.Namespace) -> int:
         images, big_dir = None, None
         if ocr_width > args.width and ocr_mod.available(args.ocr_command):
             big_dir = tempfile.mkdtemp(prefix="frameproof-ocr-")
-            print(f"переснимаю кадры в {ocr_width} px для распознавания...", file=sys.stderr)
+            print(L(f"переснимаю кадры в {ocr_width} px для распознавания...",
+                    f"taking {ocr_width} px copies of the frames for text recognition..."), file=sys.stderr)
             try:
                 big = extract(info, sel.picks, big_dir, width=ocr_width)
             except RuntimeError as exc:
                 big = []
-                print(f"крупная копия не снялась ({exc}) — распознаю по кадрам показа",
-                      file=sys.stderr)
+                print(L(f"крупная копия не снялась ({exc}), распознаю по кадрам показа",
+                        f"the large copy failed ({exc}); reading the display frames"), file=sys.stderr)
             if len(big) == len(frames):
                 images = [f.path for f in big]
             elif big:
-                print(f"крупная копия снялась не целиком ({len(big)} из {len(frames)}) — "
-                      "распознаю по кадрам показа, мелкий текст может не прочитаться",
-                      file=sys.stderr)
+                print(L(f"крупная копия снялась не целиком ({len(big)} из {len(frames)}): "
+                        "распознаю по кадрам показа, мелкий текст может не прочитаться",
+                        f"the large copy is incomplete ({len(big)} of {len(frames)}): "
+                        "reading the display frames; small text may be unreadable"), file=sys.stderr)
         try:
             hits = ocr_mod.annotate_index(out_dir, images=images, command=args.ocr_command)
         finally:
             if big_dir:
                 shutil.rmtree(big_dir, ignore_errors=True)
         if hits:
-            print(f"текст найден на {hits} "
-                  f"{plural(hits, 'кадре', 'кадрах', 'кадрах')} — теперь экран грепается",
+            print(L(f"текст найден на {hits} "
+                    f"{plural(hits, 'кадре', 'кадрах', 'кадрах')}: теперь экран находится поиском",
+                    f"text found on {hits} frame{'' if hits == 1 else 's'}: search now finds the screen text"),
                   file=sys.stderr)
         elif not ocr_mod.available(args.ocr_command):
-            where = args.ocr_command or "swiftc (нужны Xcode Command Line Tools)"
-            print(f"OCR пропущен: не найден {where}", file=sys.stderr)
+            where = args.ocr_command or L("swiftc (нужны Xcode Command Line Tools)",
+                                          "swiftc (Xcode Command Line Tools are necessary)")
+            print(L(f"OCR пропущен: не найден {where}", f"OCR skipped: {where} not found"), file=sys.stderr)
 
     print()
     print(render(sel, title=title[:60], frame_w=frames[0].width if frames else 0,
                  frame_h=frames[0].height if frames else 0))
     print()
-    print(f"Индекс: {index['index_id']}   ← поставь эту строку в шапку разбора, "
-          "verify по ней отличит чужую сборку")
-    print(f"индекс: {display_path(out_dir)}")
-    print(f"дальше:  frameproof search \"<запрос>\" --out {display_path(out_dir)}")
+    print(L(f"Индекс: {index['index_id']}   ← поставь эту строку в шапку разбора, "
+            "verify по ней отличит чужую сборку",
+            f"Index: {index['index_id']}   ← put this line at the top of the answer; "
+            "verify uses it to detect a different build"))
+    print(L("папка индекса: ", "index folder: ") + display_path(out_dir))
+    print(L("дальше:  ", "next:    ") + f"frameproof search \"<{L('запрос', 'query')}>\" --out {display_path(out_dir)}")
     print(f"         frameproof frames --at 4:12 --out {display_path(out_dir)}")
     # Код 0 и при неполном покрытии: индекс собран, а разрывы названы в отчёте.
     return 0
@@ -323,14 +344,17 @@ def _window(args: argparse.Namespace, duration: float):
         a = parse_tc(args.t_from) if args.t_from else 0.0
         b = parse_tc(args.t_to) if args.t_to else duration
     except ValueError as exc:
-        print(f"окно: {exc}", file=sys.stderr)
+        print(L("окно: ", "window: ") + str(exc), file=sys.stderr)
         return False
     b = min(b, duration)
     if not 0.0 <= a < b:
-        print(f"окно {args.t_from or '0:00'}–{args.t_to or tc_short(duration)} пустое или "
-              f"вне ролика ({tc_short(duration)})", file=sys.stderr)
+        print(L(f"окно {args.t_from or '0:00'}–{args.t_to or tc_short(duration)} пустое или "
+                f"вне ролика ({tc_short(duration)})",
+                f"the window {args.t_from or '0:00'}–{args.t_to or tc_short(duration)} is empty or "
+                f"outside the video ({tc_short(duration)})"), file=sys.stderr)
         return False
-    print(f"окно {tc_short(a)}–{tc_short(b)} из {tc_short(duration)}: кадры только в нём",
+    print(L(f"окно {tc_short(a)}–{tc_short(b)} из {tc_short(duration)}: кадры только в нем",
+            f"window {tc_short(a)}–{tc_short(b)} of {tc_short(duration)}: frames only in it"),
           file=sys.stderr)
     return a, b
 
@@ -344,9 +368,11 @@ def _nonempty(transcript, source: str, args: argparse.Namespace):
     if transcript.segments:
         return transcript
     tail = ("" if args.no_transcribe
-            else " Пробую расшифровать звук.")
-    print(f"⚠ в субтитрах {display_path(source)} не нашлось ни одной реплики — "
-          f"считаю, что субтитров нет.{tail}", file=sys.stderr)
+            else L(" Пробую расшифровать звук.", " Trying to transcribe the audio."))
+    print(L(f"⚠ в субтитрах {display_path(source)} не нашлось ни одной реплики, "
+            f"считаю, что субтитров нет.{tail}",
+            f"⚠ the subtitles {display_path(source)} have no segments, "
+            f"so I treat them as missing.{tail}"), file=sys.stderr)
     return None
 
 
@@ -360,16 +386,19 @@ def _local_transcript(source_path: str, out_dir: str, lang: str | None):
     from .transcribe import transcribe_audio
 
     if not source_path or not os.path.exists(source_path):
-        print("расшифровка пропущена: нет файла со звуком", file=sys.stderr)
+        print(L("расшифровка пропущена: нет файла со звуком",
+                "transcription skipped: there is no audio file"), file=sys.stderr)
         return None
 
     audio = _extract_audio(source_path, out_dir)
     if audio is None:
-        print("в файле нет звуковой дорожки — расшифровывать нечего", file=sys.stderr)
+        print(L("в файле нет звуковой дорожки, расшифровывать нечего",
+                "the file has no audio track, nothing to transcribe"), file=sys.stderr)
         return None
-    print("расшифровываю локально (ключи не нужны)...", file=sys.stderr)
+    print(L("расшифровываю локально (ключи не нужны)...",
+            "transcribing locally (no keys necessary)..."), file=sys.stderr)
     try:
         return transcribe_audio(audio, lang=lang)
     except Exception as exc:
-        print(f"расшифровка не удалась: {exc}", file=sys.stderr)
+        print(L(f"расшифровка не удалась: {exc}", f"transcription failed: {exc}"), file=sys.stderr)
         return None

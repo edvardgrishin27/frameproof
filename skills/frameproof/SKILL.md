@@ -1,214 +1,197 @@
 ---
 name: frameproof
-description: |
-  Смотрит любое видео (YouTube, Loom, Kinescope, запись Zoom, локальный mp4) и отвечает на вопросы
-  по нему с кадром не реже раза в 15 секунд и с обязательной ссылкой на момент. Строит индекс «кадр ↔ тайм-код
-  ↔ реплика», ищет по речи И по тексту с экрана, кадры показывает только по запросу.
-  Умеет ПРОВЕРИТЬ собственный разбор: механически сверяет каждую метку с индексом, а по
-  просьбе запускает слепого субагента, который смотрит на кадр и пытается опровергнуть.
-  Работает офлайн: yt-dlp + ffmpeg + локальная расшифровка, API-ключи не нужны.
-  Используй, когда просят «посмотри это видео», «разбери ролик / созвон / лекцию»,
-  «что показано на экране», «в какой момент он говорит про X», «сделай статью из видео».
-when_to_use: |
-  /frameproof <ссылка>, посмотри видео, разбери ролик, что на экране, найди момент в видео,
-  транскрипт с кадрами, сделай конспект видео, проанализируй запись созвона.
-argument-hint: "<ссылка или путь к видео>"
+description: Watches a video (YouTube, Loom, Kinescope, Zoom recording, local mp4) and answers questions about it with a frame at least every 15 seconds and a frame reference for each screen claim. Searches speech and screen text offline, opens frames only on request, and checks each [MM:SS / fNNNN] tag with frameproof verify. Use it for "watch this video", "what is on the screen at 4:12", "find the moment where", "make notes or an article from this video".
 allowed-tools: Bash(frameproof:*) Bash(python3 -m frameproof:*) Read Grep Glob
 ---
 
-# frameproof — смотреть видео и уметь это доказать
+# FrameProof: watch a video and prove what you saw
 
-## Главное правило
+## The main rule
 
-**Никогда не утверждай, что было на экране, если не видел кадра.**
+**Never say what was on the screen if you did not see the frame.**
 
-Инструмент честно печатает покрытие. Если в отчёте есть участок «БЕЗ КАДРА» — про этот
-промежуток говори прямо: «кадра здесь нет, по звуку — вот что». Догадка, поданная как
-наблюдение, обесценивает весь разбор.
+The index report shows the coverage. If the report names a stretch with no frame
+("БЕЗ КАДРА" / "no frame"), say so directly: "there is no frame here; from the audio: ...".
+A guess given as an observation makes the whole answer worthless.
 
-**Каждое утверждение про экран — с меткой `[MM:SS / fNNNN]`.** Это не оформление:
-`frameproof verify` проверяет каждую такую метку по индексу. Выдуманная ссылка будет
-поймана арифметикой, без всякой модели.
+**Each claim about the screen gets a tag `[MM:SS / fNNNN]`.** `frameproof verify` checks
+each tag against the index without a model. An invented reference is found by arithmetic.
 
-## Порядок работы
+Answer in the language of the person. The program output can be Russian or English;
+`--ui-lang en` or `FRAMEPROOF_LANG=en` selects English.
 
-### 1. Индекс
+## Two ways to work
 
-```bash
-frameproof index "<ссылка или путь>" --ocr
-```
+- **MCP tools** (if your host shows `frameproof` MCP tools such as `frameproof_index`,
+  `frameproof_search`, `frameproof_frames`, `frameproof_verify`): use them. The frames tool
+  returns the images directly.
+- **Command line**: run the `frameproof` commands below in the shell, then open the frame
+  files that `frames` prints with your image or file viewing tool.
 
-Выведет отчёт покрытия. Прочитай его прежде всего остального: сколько кадров, какой
-максимальный разрыв, есть ли участки без кадров.
+The steps are the same for both.
 
-В конце вывода две строки, обе нужны дальше:
-- `Индекс: idx_…` — метка сборки. Поставь её первой строкой разбора (шаг 5).
-- `индекс: <путь>` — папка индекса. Дальше она нужна как `--out`.
+## Steps
 
-Часовой ролик индексируется несколько минут — дольше обычного таймаута Bash.
-Запускай `index` с таймаутом 10 минут или в фоне и дождись конца.
-
-`--ocr` включает распознавание текста на кадрах (macOS, офлайн). Это делает экран
-грепаемым: команды, имена файлов и URL находятся поиском без единой картинки.
-Распознаётся отдельная копия в родном разрешении, показ остаётся лёгким.
-
-Полезные ключи: `--max-gap 10` (плотнее покрытие), `--max-frames 400` (длинное видео),
-`--lang ru` (язык расшифровки, если субтитров нет), `--from 40:00 --to 55:00` (только
-кусок длинной записи; тайм-коды остаются от начала ролика, вне окна кадров нет).
-
-Если рядом с видео лежат готовые субтитры — `--subs речь.srt`, это точнее и быстрее
-расшифровки. Не на macOS распознавание подключается своим движком:
-`--ocr-command "<программа>"`, она получает пути к картинкам и печатает `путь<TAB>текст`.
-
-### 2. Прочитай карту
-
-Открой `<индекс>/index.json` через `Read`. Маленький файл, читай целиком. В нём длительность, число кадров, источник транскрипта
-и — главное — блок `coverage`.
-
-### 3. Ищи текстом, а не картинками
+### 1. Index
 
 ```bash
-frameproof search "<запрос>" --out <индекс>
+frameproof index "<link or path>" --ocr
 ```
 
-Ищет и по речи, и по тексту с экрана. Возвращает строки с тайм-кодами. **Ни одной
-картинки — ноль визуальных токенов.** Большинство вопросов закрывается здесь.
+A one-hour video takes several minutes. Use a 10-minute timeout or run it in the
+background and wait for the end.
 
-Слова запроса ищутся все сразу, в любом порядке, по основе: «таблица» найдёт и
-«таблицу». Выдача идёт по времени. Если вывод говорит «показано 20 из N» — это
-первые по времени, остальные получишь с `--limit N`. Не делай вывод «тема звучит
-только в начале», пока не увидел всё.
+Read the coverage report first: number of frames, longest stretch with no frame, and the
+stretches with no frame. The last lines of the output give:
+- the build tag `Index: idx_…` (`Индекс: idx_…` in Russian output). Put it on the first
+  line of your answer (step 5);
+- the index folder. Use it as `--out` in all other commands.
 
-Для более сложных выборок ищи через `Grep` по `<индекс>/segments.jsonl` (речь) и
-`<индекс>/frames.jsonl` (текст с экрана, поле `ocr`).
+`--ocr` reads the text on the frames (built in on macOS, offline). Then commands, file
+names and URLs on the screen are found by search, with no images. On Linux:
+`--ocr-command "python3 -m frameproof.contrib.ocr_tesseract"`; on Windows:
+`--ocr-command "python -m frameproof.contrib.ocr_windows"`.
 
-### 4. Смотри кадры только когда без них никак
+Useful flags: `--max-gap 10` (denser coverage), `--max-frames 400` (long video),
+`--lang en` (speech language if there are no subtitles), `--from 40:00 --to 55:00`
+(only a part of a long recording; timestamps stay relative to the video start),
+`--subs speech.srt` (subtitles next to the video: faster and more accurate).
+
+### 2. Read the map
+
+Read `<index>/index.json`. It is small. It has the duration, the frame count, the
+transcript source and the `coverage` block.
+
+### 3. Search with text, not with images
 
 ```bash
-frameproof frames --at 4:12 --out <индекс>                   # ближайший готовый кадр
-frameproof frames --at 4:12 --exact --out <индекс>           # кадр ровно в этот момент
-frameproof frames --ids f0043,f0044 --out <индекс>           # конкретные кадры
-frameproof frames --sheet --from 10:00 --to 14:00 --out <индекс>  # 16 миниатюр отрезка
+frameproof search "<query>" --out <index>
 ```
 
-Ближайший готовый кадр может стоять в 8–15 секундах от нужного момента. Если вопрос
-про точную секунду — бери `--exact`. Обзорный лист стоит как один кадр: по нему выбирай,
-какие кадры смотреть в упор. Мелкий текст по миниатюре не читай.
+It searches the speech and the screen text and prints lines with timestamps. **No
+images, no visual tokens.** Most questions end here.
 
-Единственная команда, отдающая изображения. Прочитай выданные пути через `Read`.
+All query words must match, in any order, by word stem. Results are in time order. If the
+output says "showing 20 of N", these are the earliest; use `--limit N` for all. Do not say
+"the topic is only at the start" before you see all results.
 
-**Открывай кадры только по путям, которые напечатала `frames`.** Она пишет журнал
-выдачи, и `verify` по нему ловит утверждения о кадрах, которые никто не открывал
-(`NEVER_OPENED`). Путь, взятый мимо `frames`, выглядит для проверки как «не глядя».
+For complex queries, search `<index>/segments.jsonl` (speech) and `<index>/frames.jsonl`
+(screen text, field `ocr`) with grep.
 
-Посмотрел кадр и он пригодится ещё — запиши, что на нём:
+### 4. Open frames only when you must
 
 ```bash
-frameproof caption f0043 "таблица тарифов: Free, Pro 20$, Team" --out <индекс>
+frameproof frames --at 4:12 --out <index>                       # nearest frame
+frameproof frames --at 4:12 --exact --out <index>               # a frame exactly at 4:12
+frameproof frames --ids f0043,f0044 --out <index>               # specific frames
+frameproof frames --sheet --from 10:00 --to 14:00 --out <index> # 16 thumbnails of a part
 ```
 
-Заметка находится поиском с пометкой «заметка агента». Это твои слова, а не
-доказательство: утверждение в разборе всё равно ставь с меткой кадра.
+The nearest frame can be 8 to 15 seconds from the moment. For an exact second, use
+`--exact`. A sheet costs as much as one frame: use it to choose frames, not to read text.
 
-**Бюджет: 4–8 кадров за раз.** Один кадр 1280×720 стоит около 1196 визуальных токенов.
-Показать все кадры часового видео — это сотни тысяч токенов; так делать не надо.
+This is the only command that gives images. Open the printed paths with your image or file
+viewing tool.
 
-### 5. Отвечай с доказательством
+**Open only the paths that `frames` printed.** It keeps a log, and `verify` uses it to
+find claims about frames that nobody opened (`NEVER_OPENED`).
 
-Первой строкой разбора поставь метку сборки из вывода `index`:
-
-> Индекс: idx_4e5d567f
-
-По ней `verify` отличит разбор по другой сборке индекса от выдуманных ссылок.
-
-Формат утверждения об экране:
-
-> На 18:38 показана таблица маршрутизации моделей: MAIN — дорогая умная,
-> AUXILIARY — дешёвая и быстрая. `[18:38 / f0097]`
-
-Если человек попросил статью или конспект — вставляй кадры как иллюстрации по путям,
-которые выдала `frames`, и рядом ставь тайм-код.
-
-Утверждение про экран без метки `verify` пометит как `UNTAGGED`: проверить его нельзя.
-То, что известно только по звуку, так и пиши: «по звуку», с меткой времени `[MM:SS]`.
-
-### 6. Проверь себя — когда попросили
-
-Метка `[MM:SS / fNNNN]` не украшение, а проверяемая ссылка. Механический аудит бесплатен
-и мгновенен, запускай его на любом разборе длиннее пары абзацев:
+After you see a frame that you will need again, save a note:
 
 ```bash
-frameproof verify <файл-с-разбором.md> --out <индекс>
+frameproof caption f0043 "pricing table: Free, Pro $20, Team" --out <index>
 ```
 
-Он не знает ничего о смысле — он проверяет целостность ссылки: существует ли кадр, тот
-ли у него тайм-код, не попал ли момент в участок без кадров, запрашивался ли этот кадр
-вообще, встречается ли процитированная строка в тексте кадра или в речи рядом.
+Search finds the note, marked as an agent note. It is not evidence: still tag the claim
+with the frame.
 
-`FAIL` — это сломанная ссылка, её надо чинить, а не обсуждать. `WARN` — повод открыть
-кадр и посмотреть глазами.
+**Budget: 4 to 8 frames at a time.** One 1280×720 frame costs approximately 1,196 visual
+tokens.
 
-Коды, которые встретятся чаще всего:
-- `FRAME_NOT_FOUND`, `TIME_MISMATCH`, `BAD_TIMECODE` — метка сломана, исправь её.
-- `IN_COVERAGE_GAP`, `OUTSIDE_WINDOW` — момент попал туда, где кадра нет: пиши «кадра нет,
-  по звуку —…».
-- `NEVER_OPENED` — кадр не выдавался через `frames`: открой и посмотри.
-- `QUOTE_NOT_ON_SCREEN`, `QUOTE_NOT_IN_SPEECH` — цитаты нет ни на кадре, ни в речи рядом.
-- `QUOTE_UNCHECKED` — проверить цитату нечем (индекс без `--ocr`): посмотри кадр сам.
-- `UNTAGGED` — строка про экран без метки.
+### 5. Answer with evidence
 
-### 7. Слепой второй взгляд — только по явной просьбе
+Put the build tag from `index` on the first line:
 
-Когда человек говорит «проверь разбор», «перепроверь», «ты точно это видел» — запусти
-состязательную проверку.
+> Index: idx_4e5d567f
+
+Then `verify` can tell an answer for another build of the index from invented references.
+
+A claim about the screen:
+
+> At 18:38 the screen shows the model routing table: MAIN is expensive and smart,
+> AUXILIARY is cheap and fast. `[18:38 / f0097]`
+
+For an article or notes, insert frames as images from the paths that `frames` gave, with
+the timestamp next to each one.
+
+A screen claim with no tag gets `UNTAGGED`: it cannot be checked. For things known only
+from the audio, write "from the audio" and use a time tag `[MM:SS]`.
+
+### 6. Check the answer
+
+The mechanical check is free and fast. Run it on any answer longer than two paragraphs:
 
 ```bash
-frameproof verify <файл> --out <индекс> --plan
+frameproof verify <answer-file.md> --out <index>
 ```
 
-Команда выдаст JSON с заданиями. Делегируй их субагенту **`frameproof-adversary`** одним
-вызовом (не по агенту на утверждение — одного достаточно).
+It does not check meaning. It checks each reference: the frame exists, its time matches,
+the moment is not in a stretch with no frame, the frame was given by `frames`, and the
+quoted text is in the frame text or in the speech near it.
 
-**Что передавать субагенту:** только пронумерованный список утверждений и пути к кадрам,
-ровно как в JSON.
+`FAIL` is a broken reference: fix it. `WARN` is a question: open the frame and look.
 
-**Чего НЕ передавать, ни одним словом:**
-- вопрос, который задал человек;
-- свои рассуждения о том, почему ты сделал этот вывод;
-- остальной текст разбора;
-- намёк на то, какой ответ ты считаешь правильным.
+Frequent codes:
+- `FRAME_NOT_FOUND`, `TIME_MISMATCH`, `BAD_TIMECODE`: the tag is broken. Fix it.
+- `IN_COVERAGE_GAP`, `OUTSIDE_WINDOW`: there is no frame at that moment. Write "no frame;
+  from the audio: ...".
+- `NEVER_OPENED`: `frames` did not give this frame. Open it and look.
+- `QUOTE_NOT_ON_SCREEN`, `QUOTE_NOT_IN_SPEECH`: the quote is not in the frame text or in
+  the speech near it.
+- `QUOTE_UNCHECKED`: nothing to check the quote with (index without `--ocr`). Look yourself.
+- `UNTAGGED`: a screen claim with no tag.
 
-В Claude Code субагент не видит историю диалога. Но делегирующее сообщение пишешь
-ты, и это единственный оставшийся канал утечки. Проверяющий, знающий ожидаемый ответ,
-бесполезен: он его подтвердит.
+### 7. Blind second look: only when the person asks
 
-**Что делать с вердиктами:**
-- `CONFIRMED` — оставить как есть.
-- `REFUTED` — **пометить, а не удалять**: `[не подтверждено вторым взглядом: <причина>]`.
-  Опровергатели ошибаются на верных утверждениях заметно чаще, чем кажется, поэтому
-  решение принимает человек, а не ты.
-- `UNSUPPORTED` — сказать честно: на кадре этого не видно, вывод сделан по звуку или по
-  соседним моментам.
+When the person says "check the answer", "are you sure you saw this", run the adversarial
+check:
 
-Не запускай этот проход по своей инициативе после каждого разбора. Он стоит токенов и
-времени, а механический слой ловит большую часть проблем бесплатно.
+```bash
+frameproof verify <file> --out <index> --plan
+```
 
-## Чего делать нельзя
+It prints JSON tasks. Give them to one reviewer in one call:
+- if your host has the `frameproof-adversary` agent, delegate to it;
+- if not, start one subagent with the instructions in `references/adversary.md` of this
+  skill. Use a subagent that does not see this conversation and can view images.
 
-- **Не пересказывай видео по одному транскрипту, называя это разбором экрана.** Речь и
-  экран расходятся: в ролике человек говорит «опенроутер», а на экране написано
-  `openrouter/pareto-code (min_coding_score 0.65)`. Второе есть только в кадрах и в OCR.
-- **Не загружай кадры пачками «на всякий случай».** Сначала поиск, потом точечно кадры.
-- **Не выдавай OCR за дословный текст кода.** Распознавание путает пунктуацию: `[main`
-  читается как `Imain`. OCR нужен, чтобы НАЙТИ кадр; что на нём написано — смотри глазами.
-- **Не молчи об участках без кадра.** Если отчет покрытия называет такие участки, скажи об этом человеку.
+**Give the reviewer only the numbered claims and frame paths from the JSON.** Do not give
+the question, your reasoning, the rest of the answer, or a hint about the expected
+verdict. A reviewer that knows the expected answer only confirms it.
 
-## Если чего-то не хватает
+Verdicts:
+- `CONFIRMED`: keep the claim.
+- `REFUTED`: **mark it, do not delete it**: `[not confirmed by the second look: <reason>]`.
+  Reviewers often refute correct claims, so the person decides.
+- `UNSUPPORTED`: say honestly that the frame does not show it.
+
+Do not run this pass on your own after each answer. It costs tokens and time.
+
+## Do not
+
+- **Do not retell the transcript and call it a screen analysis.** Speech and screen
+  differ: the speaker says "open router", the screen says
+  `openrouter/pareto-code (min_coding_score 0.65)`. Only frames and OCR have the second.
+- **Do not load frames in batches "just in case".** Search first, then open specific frames.
+- **Do not give OCR text as the exact code.** OCR confuses punctuation (`[main` becomes
+  `Imain`). Use OCR to FIND the frame, then read the frame yourself.
+- **Do not hide stretches with no frame.** If the report names them, tell the person.
+
+## If something is missing
 
 ```bash
 frameproof doctor
 ```
 
-Покажет, что установлено и чего нет. Обязательны `ffmpeg` и `numpy`; `yt-dlp` нужен
-только для ссылок; расшифровка — `mlx-whisper` (быстро на Apple Silicon) или
-`openai-whisper` (везде). Ключи не нужны ни для чего.
+It shows what is installed. Required: `ffmpeg` and `numpy`. `yt-dlp` only for links.
+Transcription: `mlx-whisper` (Apple Silicon) or `openai-whisper` (any system). No API keys.

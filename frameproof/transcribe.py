@@ -21,6 +21,7 @@ faster-whisper сознательно не в приоритете на Mac: CTr
 
 from __future__ import annotations
 
+from .i18n import L
 import html
 import json
 import os
@@ -251,12 +252,16 @@ def transcribe_audio(audio: str, *, lang: str | None = None) -> Transcript:
     if errors:
         # Движок есть, но упал. Раньше это превращалось в «не нашёл движка»,
         # и человек шёл ставить то, что у него уже стоит.
-        raise RuntimeError("локальная расшифровка упала: " + "; ".join(errors))
-    raise RuntimeError(
-        "не нашёл локального движка расшифровки. Поставьте один из:\n"
+        raise RuntimeError(L("локальная расшифровка упала: ", "local transcription failed: ")
+                           + "; ".join(errors))
+    raise RuntimeError(L(
+        "не нашел локального движка расшифровки. Поставьте один из:\n"
         "  pip install mlx-whisper      # быстро на Apple Silicon\n"
+        "  pip install -U openai-whisper",
+        "no local transcription engine found. Install one of:\n"
+        "  pip install mlx-whisper      # fast on Apple Silicon\n"
         "  pip install -U openai-whisper"
-    )
+    ))
 
 
 #: Слова, которыми человек показывает на экран. Русские и английские.

@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
+from .i18n import L
 from .budget import DEFAULT_WIDTH, scaled_height
 from .probe import VideoInfo
 from .util import run, tc_short, which
@@ -85,7 +86,8 @@ def extract(
         )
     if picks and not frames:
         # Не снялось ничего — это не «покрытие 0 %», а поломка файла или ffmpeg.
-        raise RuntimeError(f"ffmpeg не снял ни одного кадра из {info.path}: {last_error}")
+        raise RuntimeError(L(f"ffmpeg не снял ни одного кадра из {info.path}: {last_error}",
+                             f"ffmpeg took no frames from {info.path}: {last_error}"))
     return frames
 
 

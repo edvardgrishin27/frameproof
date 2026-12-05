@@ -66,6 +66,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from urllib.parse import urljoin
+from .i18n import L
 
 BASE = "https://kinescope.io"
 MASTER = BASE + "/{video_id}/master.mpd"
@@ -162,12 +163,14 @@ def video_id(url: str) -> tuple[str, str]:
     try:
         page = _get(url, referer=url).decode("utf-8", "replace")
     except Exception as exc:
-        raise KinescopeError(f"не открылась страница {url}: {exc}") from exc
+        raise KinescopeError(L(f"не открылась страница {url}: {exc}", f"the page did not open {url}: {exc}")) from exc
     m = _ID_IN_PAGE.search(page)
     if not m:
         raise KinescopeError(
-            "не нашёл идентификатор видео на странице. Если видео встроено на чужом "
-            "сайте, откройте плеер и возьмите ссылку вида kinescope.io/embed/<id>"
+            L("не нашел идентификатор видео на странице. Если видео встроено на чужом "
+              "сайте, откройте плеер и возьмите ссылку вида kinescope.io/embed/<id>",
+              "no video ID on the page. If the video is embedded on another site, "
+              "open the player and copy a link like kinescope.io/embed/<id>")
         )
     return m.group(1), sign or signature(page)
 
@@ -180,8 +183,10 @@ def set_proxy(proxy: str | None) -> None:
     global _PROXY
     if proxy and proxy.lower().startswith("socks"):
         raise ValueError(
-            f"Kinescope качается через urllib, а он не умеет socks-прокси ({proxy}). "
-            "Дайте http-прокси: --proxy http://host:port")
+            L(f"Kinescope качается через urllib, а он не умеет socks-прокси ({proxy}). "
+              "Дайте http-прокси: --proxy http://host:port",
+              f"Kinescope downloads use urllib, which cannot use a socks proxy ({proxy}). "
+              "Give an http proxy: --proxy http://host:port"))
     _PROXY = proxy or None
 
 
@@ -205,13 +210,16 @@ def manifest(vid: str, sign: str = "") -> bytes:
     except urllib.error.HTTPError as exc:
         if exc.code == 403 and not sign:
             raise KinescopeError(
-                f"манифест закрыт подписью ({vid}): 403. Откройте плеер и возьмите "
-                "ссылку целиком, вместе с параметрами expires и sign, — они нужны "
-                "и DASH, и HLS одинаково"
+                L(f"манифест закрыт подписью ({vid}): 403. Откройте плеер и возьмите "
+                  "ссылку целиком, вместе с параметрами expires и sign: они нужны "
+                  "и DASH, и HLS одинаково",
+                  f"the manifest needs a signature ({vid}): 403. Open the player and copy "
+                  "the full link with the expires and sign parameters: DASH and HLS "
+                  "both need them")
             ) from exc
-        raise KinescopeError(f"манифест не отдался ({vid}): {exc}") from exc
+        raise KinescopeError(L(f"манифест не отдался ({vid}): {exc}", f"the manifest did not download ({vid}): {exc}")) from exc
     except Exception as exc:
-        raise KinescopeError(f"манифест не отдался ({vid}): {exc}") from exc
+        raise KinescopeError(L(f"манифест не отдался ({vid}): {exc}", f"the manifest did not download ({vid}): {exc}")) from exc
 
 
 def parse(mpd: bytes) -> tuple[list[Track], float]:
@@ -219,8 +227,10 @@ def parse(mpd: bytes) -> tuple[list[Track], float]:
     root = ET.fromstring(mpd)
     if root.findall(".//m:ContentProtection", NS):
         raise KinescopeError(
-            "видео зашифровано (ClearKey). Для расшифровки нужен mp4decrypt из Bento4 — "
-            "его здесь нет, и битый файл отдавать не будем"
+            L("видео зашифровано (ClearKey). Для расшифровки нужен mp4decrypt из Bento4, "
+              "его здесь нет, и битый файл отдавать не будем",
+              "the video is encrypted (ClearKey). Decryption needs mp4decrypt from Bento4, "
+              "which is not here, and a broken file will not be given")
         )
 
     tracks: list[Track] = []
@@ -280,7 +290,7 @@ def parse(mpd: bytes) -> tuple[list[Track], float]:
             ))
 
     if not tracks:
-        raise KinescopeError("в манифесте не нашлось ни одной дорожки")
+        raise KinescopeError(L("в манифесте не нашлось ни одной дорожки", "the manifest has no tracks"))
     return tracks, _duration(root.get("mediaPresentationDuration") or "")
 
 
@@ -295,7 +305,7 @@ def _duration(value: str) -> float:
 def pick_video(tracks: list[Track], max_height: int = 1080) -> Track:
     vids = [t for t in tracks if t.kind == "video"]
     if not vids:
-        raise KinescopeError("в манифесте нет видеодорожки")
+        raise KinescopeError(L("в манифесте нет видеодорожки", "the manifest has no video track"))
     fit = [t for t in vids if t.height <= max_height]
     return max(fit or vids, key=lambda t: (t.height, t.bandwidth))
 
@@ -343,12 +353,14 @@ def hls_master(vid: str, sign: str = "") -> bytes:
     except urllib.error.HTTPError as exc:
         if exc.code == 403 and not sign:
             raise KinescopeError(
-                f"HLS-мастер закрыт подписью ({vid}): 403. Нужны те же expires и "
-                "sign, что и для DASH"
+                L(f"HLS-мастер закрыт подписью ({vid}): 403. Нужны те же expires и "
+                  "sign, что и для DASH",
+                  f"the HLS master needs a signature ({vid}): 403. It needs the same "
+                  "expires and sign as DASH")
             ) from exc
-        raise KinescopeError(f"HLS-мастер не отдался ({vid}): {exc}") from exc
+        raise KinescopeError(L(f"HLS-мастер не отдался ({vid}): {exc}", f"the HLS master did not download ({vid}): {exc}")) from exc
     except Exception as exc:
-        raise KinescopeError(f"HLS-мастер не отдался ({vid}): {exc}") from exc
+        raise KinescopeError(L(f"HLS-мастер не отдался ({vid}): {exc}", f"the HLS master did not download ({vid}): {exc}")) from exc
 
 
 def parse_subtitles(m3u8: bytes, vid: str) -> list[SubtitleTrack]:
@@ -403,7 +415,7 @@ def download_subtitle(track: SubtitleTrack, dest: str) -> str:
     try:
         playlist = _get(track.url).decode("utf-8", "replace")
     except Exception as exc:
-        raise KinescopeError(f"плейлист субтитров не отдался: {exc}") from exc
+        raise KinescopeError(L(f"плейлист субтитров не отдался: {exc}", f"the subtitle playlist did not download: {exc}")) from exc
 
     urls = [
         urljoin(track.url, line.strip())
@@ -411,14 +423,14 @@ def download_subtitle(track: SubtitleTrack, dest: str) -> str:
         if line.strip() and not line.startswith("#")
     ]
     if not urls:
-        raise KinescopeError("в плейлисте субтитров нет ни одной ссылки на сегмент")
+        raise KinescopeError(L("в плейлисте субтитров нет ни одной ссылки на сегмент", "the subtitle playlist has no segment links"))
 
     chunks = []
     for u in urls:
         try:
             chunks.append(_get(u))
         except Exception as exc:
-            raise KinescopeError(f"не скачался сегмент субтитров: {exc}") from exc
+            raise KinescopeError(L(f"не скачался сегмент субтитров: {exc}", f"a subtitle segment did not download: {exc}")) from exc
 
     with open(dest, "wb") as fh:
         fh.write(b"".join(chunks))
@@ -461,15 +473,17 @@ def download(track: Track, dest: str, *, progress=None, chunk: int = CHUNK) -> s
                 except Exception as exc:
                     if attempt == RETRIES - 1:
                         raise KinescopeError(
-                            f"обрыв загрузки на {done >> 20} МБ из {track.size >> 20}: {exc}. "
-                            f"Недокачанное лежит в {tmp} — повторный запуск продолжит с него"
+                            L(f"обрыв загрузки на {done >> 20} МБ из {track.size >> 20}: {exc}. "
+                              f"Недокачанное лежит в {tmp}, повторный запуск продолжит с него",
+                              f"the download stopped at {done >> 20} MB of {track.size >> 20}: {exc}. "
+                              f"The partial file is in {tmp}; the next run continues from it")
                         ) from exc
             fh.write(part)
             done += len(part)
             if progress:
                 progress(done, track.size)
             if not part:                      # сервер молчит — дальше не продвинемся
-                raise KinescopeError(f"сервер вернул пустой кусок на {done >> 20} МБ")
+                raise KinescopeError(L(f"сервер вернул пустой кусок на {done >> 20} МБ", f"the server returned an empty chunk at {done >> 20} MB"))
 
     os.replace(tmp, dest)
     return dest
