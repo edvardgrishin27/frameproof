@@ -104,7 +104,7 @@
 ```bash
 pip install "frameproof[net]"                              # ядро + yt-dlp для ссылок
 frameproof index "https://youtube.com/watch?v=..." --ocr   # индекс, покрытие, ни одной картинки
-frameproof install                                         # поставить скилл в Claude Code
+frameproof install --for auto                              # навык, проверяющий и MCP в среды агентов
 ```
 
 Нужен `ffmpeg`. Для загрузки с YouTube нужен еще **JS-рантайм**: `deno`, `node`,
@@ -126,6 +126,48 @@ frameproof install                                         # поставить 
 swiftc (нужны Xcode Command Line Tools)`, и поиска по тексту с экрана не будет. Не на маке
 распознавание подключается своим движком, про это ниже, в разделе «Kinescope и работа вне
 мака».
+
+## Среды агентов и MCP
+
+```bash
+pip install "frameproof[net,mcp]"
+frameproof install --for auto            # все найденные среды
+frameproof install --for codex,dsh       # или по именам: claude, codex, antigravity, dsh
+frameproof install --for all --dry-run   # только показать, что и куда встанет
+```
+
+| Среда | Навык | Проверяющий агент | MCP-сервер |
+|---|---|---|---|
+| Claude Code | `~/.claude/skills/frameproof` (ссылка) | `~/.claude/agents/frameproof-adversary.md` | `claude mcp add --scope user` |
+| Codex | `~/.agents/skills/frameproof` (копия) | `$CODEX_HOME/agents/frameproof-adversary.toml`, без терминала, приложений и плагинов | `codex mcp add` |
+| Antigravity | `~/.gemini/config/skills/frameproof` (копия) | `~/.gemini/config/agents/frameproof-adversary.md`, только `read_file` | `~/.gemini/config/mcp_config.json` |
+| DeepSeek Harness | `~/.agents/skills/frameproof` (общий с Codex) | своих агентов нет: навык зовет субагента с `references/adversary.md` | строка `@deepseek-ai/dsh-mcp-client` в `$DSH_HOME/cordis.patch.yml` |
+
+Пути взяты из официальной документации каждой среды на 05.12.2026. Перед правкой
+`mcp_config.json` и `cordis.patch.yml` кладется копия `*.frameproof-backup`. Уже стоящее не
+перезаписывается без `--force`. MCP-сервер запускается абсолютным путем к Python, потому что
+приложения из Dock не видят PATH терминала.
+
+**Инструменты MCP:** `frameproof_index` (строит индекс отдельным процессом и ждет до 45 с;
+если не успел, отвечает папкой индекса), `frameproof_status`, `frameproof_report`,
+`frameproof_search`, `frameproof_frames` (возвращает кадры картинками и пишет журнал выдачи,
+как CLI), `frameproof_caption`, `frameproof_verify` (принимает текст ответа или путь к
+файлу).
+
+**Язык вывода.** Программа пишет по-русски или по-английски: флаг `--ui-lang ru|en`,
+переменная `FRAMEPROOF_LANG`, иначе язык системы (на macOS для приложений из Dock берется
+язык из системных настроек). `--lang` у `index` это язык расшифровки речи, а не интерфейса.
+Навык ставится на том же языке.
+
+**Что проверено вживую 05.12.2026:**
+- Claude Code 2.1.327: через MCP открыл кадр картинкой, ответ прошел `verify`.
+- Antigravity CLI 1.5.25: через MCP построил индекс локального файла, нашел, открыл кадры
+  картинками, `verify` без провалов. Проверяющий `frameproof-adversary` открыл кадры через
+  `read_file`, подтвердил верное утверждение и опроверг ложное.
+- DeepSeek Harness 0.2.2-rc.3: навык и MCP подхватились. Модели DeepSeek в этой версии не
+  объявляют ввод изображений, поэтому агент отвечает по тексту с экрана и сам об этом
+  предупреждает; пиксельный второй взгляд там невозможен.
+- Codex 0.153.4: CODEX_LIVE_RU
 
 ## Использование в Claude Code
 
@@ -360,9 +402,8 @@ frameproof index video.mp4 --subs речь.srt
   листает все видео целиком, у меня заплатит больше. Обзорный лист (`frames --sheet`, 16
   миниатюр по цене кадра) закрывает часть этого сценария, но своего замера экономии от него
   у меня нет, поэтому и цифры тут никакой не будет.
-- **Работа вне Claude Code не проверена.** Формат `SKILL.md` переносим, манифесты на месте,
-  `npx skills add edvardgrishin27/frameproof -g` в документации есть, но ни Codex, ни
-  Cursor, ни Copilot я вживую не гонял и поддержку не заявляю.
+- **Cursor и Copilot вживую не проверены.** Claude Code, Codex, Antigravity и DeepSeek
+  Harness проверены, см. раздел «Среды агентов и MCP».
 - **Инструмент вырос на макбуке.** OCR шел через Apple Vision, локальная расшифровка через
   mlx-whisper на Apple Silicon. Двери наружу открыты, это `--ocr-command` и `--subs`, под
   договор укладывается встроенный `Windows.Media.Ocr`. CI гоняет тесты с настоящим ffmpeg
@@ -375,8 +416,6 @@ frameproof index video.mp4 --subs речь.srt
 - **Слепой проверяющий шумит:** измеренные состязательные панели поднимают ложную тревогу
   на трети верных утверждений. Поэтому он и не запускается сам, и ничего не удаляет.
   Продавать его как «автопроверку» я не могу.
-- **Нет MCP-сервера, диаризации говорящих и веб-интерфейса.** У соседей это есть.
-  MCP-сервер и установка в Codex запланированы в 0.9.0.
-- **Вывод CLI и внутренняя документация на русском** («покрытие: 97 %», «кадров не
-  нашлось»). Русскоязычному это плюс, англоязычному трение, и лучше я скажу про него сам.
+- **Нет диаризации говорящих, веб-интерфейса и поиска по всем видео сразу.** У соседей
+  это есть.
 

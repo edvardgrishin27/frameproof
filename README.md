@@ -13,16 +13,18 @@
 [![API-ключи](https://img.shields.io/badge/API%20keys-none-555555)](#чего-frameproof-не-делает)
 [![лицензия](https://img.shields.io/badge/license-MIT-97ca00)](LICENSE)
 
-YouTube · Loom · Kinescope · запись Zoom · локальный mp4 · работает в Claude Code
+YouTube · Loom · Kinescope · запись Zoom · локальный mp4 · Claude Code · Codex · Antigravity · DeepSeek Harness
 
 ## Попробовать
 
 ```bash
-pip install "frameproof[net]"
-frameproof install
+pip install "frameproof[net,mcp]"
+frameproof install --for auto
 ```
 
-Потом напишите агенту в Claude Code обычную просьбу:
+`--for auto` ставит навык, проверяющего агента и MCP-сервер в каждую найденную среду: Claude
+Code, Codex, Antigravity, DeepSeek Harness. Потом перезапустите среду и напишите агенту
+обычную просьбу:
 
 > посмотри https://youtube.com/watch?v=... и скажи, какую команду он вводит на 4:12
 
@@ -93,6 +95,22 @@ claude-video по умолчанию выбирает кадры по смене
 Замер сделан на 0.8.0, отбор кадров в 0.8.1 тот же. Полный замер, версии и команды для
 повтора: [bench/RESULTS.md](bench/RESULTS.md).
 
+## Где работает
+
+| Среда | Что ставит `frameproof install` | Проверено вживую 05.12.2026 |
+|---|---|---|
+| Claude Code 2.1 | навык, проверяющий агент, MCP | MCP: кадры приходят картинками, ответ прошел `verify` |
+| Codex 0.153 | навык, проверяющий агент, MCP | CODEX_STATUS |
+| Antigravity 2.37, CLI 1.5 | навык, проверяющий агент, MCP | MCP: индекс, поиск, кадры, `verify`; проверяющий опроверг ложное утверждение по кадру |
+| DeepSeek Harness 0.2 | навык (общий с Codex), MCP | навык и MCP работают; модели DeepSeek не видят картинки, поэтому ответ строится по тексту с экрана, и агент говорит об этом |
+
+MCP-сервер нужен там, где агент не умеет сам открыть картинку с диска: инструмент
+`frameproof_frames` возвращает кадр прямо в ответе. Запуск вручную: `frameproof mcp`.
+
+В Antigravity CLI без интерфейса (`agy -p`) вызовы MCP нужно разрешить в настройках
+`permissions.allow`, например `mcp(frameproof/frameproof_frames)`. В приложении среда
+спросит разрешение сама.
+
 ## Как это работает
 
 ![Как работает FrameProof: видео, индекс, поиск, кадр, проверка](docs/how.ru.png)
@@ -116,14 +134,13 @@ claude-video по умолчанию выбирает кадры по смене
 | Проверка ссылок на кадр в ответе | есть, `verify`, 11 кодов | нет | нет |
 | Текст с экрана (OCR) | есть, на macOS из коробки | нет, совет поднять разрешение [док](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md) | нет в бесплатной версии, есть в платной [док](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
 | Видео остается на компьютере | всегда | в режиме `local`; с ключом Gemini видео уходит в Google [док](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md#choose-an-engine) | да [док](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
-| MCP-сервер | нет, план 0.9.0 | нет | есть [док](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md#mcp-server-claude-desktop--cursor--any-mcp-client) |
+| MCP-сервер | есть, `frameproof mcp` | нет | есть [док](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md#mcp-server-claude-desktop--cursor--any-mcp-client) |
 | Поиск по всем просмотренным видео | нет | нет | есть, `crv-ask` [док](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md#memory--ask-across-everything-youve-watched) |
-| Codex | формат навыка, вживую не проверено | плагин Codex [док](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md#codex) | навык через `npx skills` [док](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
+| Codex | навык, проверяющий агент и MCP | плагин Codex [док](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md#codex) | навык через `npx skills` [док](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
 | Kinescope | есть свой загрузчик | через yt-dlp, где на 05.12.2026 нет загрузчика Kinescope | через yt-dlp, где на 05.12.2026 нет загрузчика Kinescope |
 
-Где другие сильнее: у claude-real-video есть MCP-сервер и поиск по нескольким видео, у
-claude-video есть плагин для Codex. У FrameProof этого пока нет, MCP и Codex запланированы
-в 0.9.0. Облачные модели вроде Gemini смотрят видео целиком, но для этого видео нужно
+Где другие сильнее: у claude-real-video есть поиск по всем просмотренным видео, у FrameProof
+поиск идет внутри одного индекса. Облачные модели вроде Gemini смотрят видео целиком, но для этого видео нужно
 загрузить в облако и нужен API-ключ.
 
 ## Проверка ответа
@@ -143,10 +160,13 @@ frameproof verify разбор.md --out ~/.frameproof/<папка индекса
 ## Установка
 
 ```bash
-pip install "frameproof[net]"   # [net] добавляет yt-dlp для ссылок, для локальных файлов не нужен
-frameproof doctor               # что есть в системе
-frameproof install              # навык и проверяющий агент в Claude Code
+pip install "frameproof[net,mcp]"   # net: yt-dlp для ссылок; mcp: MCP-сервер
+frameproof doctor                   # что есть в системе и какие среды агентов найдены
+frameproof install --for auto       # во все найденные среды; или --for codex,antigravity
 ```
+
+После `pip install -U` повторите `frameproof install --for auto --force`: в Codex,
+Antigravity и DeepSeek Harness навык ставится копией.
 
 - **ffmpeg** обязателен: `brew install ffmpeg` на macOS, `sudo apt install ffmpeg` на
   Debian и Ubuntu.
@@ -155,8 +175,8 @@ frameproof install              # навык и проверяющий аген�
 - **Текст с экрана** (`--ocr`): на macOS работает из коробки, на Windows и Linux подключается
   одним флагом, см. [справочник](docs/reference.ru.md#kinescope-и-работа-вне-мака).
 
-Другие среды (Codex, Cursor, Copilot) понимают формат навыка: `npx skills add
-edvardgrishin27/frameproof -g`. Вживую мы проверили только Claude Code.
+Другие среды, которые понимают формат навыка (Cursor, Copilot): `npx skills add
+edvardgrishin27/frameproof -g`. Их мы вживую не проверяли.
 
 ## Команды
 
@@ -169,7 +189,8 @@ edvardgrishin27/frameproof -g`. Вживую мы проверили тольк�
 | `report` | показывает покрытие готового индекса |
 | `verify` | проверяет метки в ответе по индексу |
 | `doctor` | проверяет окружение |
-| `install` | ставит навык и проверяющего агента в Claude Code |
+| `install` | ставит навык, проверяющего агента и MCP в среды агентов |
+| `mcp` | запускает MCP-сервер для сред агентов |
 
 ## Чего FrameProof не делает
 
@@ -181,7 +202,8 @@ edvardgrishin27/frameproof -g`. Вживую мы проверили тольк�
 - Не работает быстро по умолчанию: отбор и извлечение кадров заняли 46 секунд на
   38-минутном ролике, без загрузки, расшифровки и OCR. Флаг `--fast` сокращает это время до
   секунд ценой части кадров.
-- Вывод программы пока на русском. Английский запланирован в 0.9.0.
+- Не переводит видео. Вывод самой программы бывает русским или английским: по языку
+  системы, либо `--ui-lang en` или `FRAMEPROOF_LANG=en`.
 
 ## Подробнее
 

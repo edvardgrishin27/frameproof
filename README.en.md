@@ -13,16 +13,18 @@ every 15 seconds, and you can check each frame reference in its answer with one 
 [![API keys](https://img.shields.io/badge/API%20keys-none-555555)](#limits)
 [![license](https://img.shields.io/badge/license-MIT-97ca00)](https://github.com/edvardgrishin27/frameproof/blob/46a61b3/LICENSE)
 
-YouTube · Loom · Kinescope · Zoom recording · local mp4 · works in Claude Code
+YouTube · Loom · Kinescope · Zoom recording · local mp4 · Claude Code · Codex · Antigravity · DeepSeek Harness
 
 ## Try it
 
 ```bash
-pip install "frameproof[net]"
-frameproof install
+pip install "frameproof[net,mcp]"
+frameproof install --for auto
 ```
 
-Then give the agent in Claude Code a normal request:
+`--for auto` installs the skill, the reviewer agent and the MCP server into each agent host
+that it finds: Claude Code, Codex, Antigravity, DeepSeek Harness. Restart the host, then give
+the agent a normal request:
 
 > watch https://youtube.com/watch?v=... and tell me which command he types at 4:12
 
@@ -34,12 +36,15 @@ You need Python 3.10 or newer and `ffmpeg`. To check your system, run `frameproo
 > gaps. It also makes the agent refer to a specific frame. You open the reference and see
 > if the agent is correct.
 
+![Five steps in a terminal: coverage report, search, frames, the agent's answer, answer check](https://raw.githubusercontent.com/edvardgrishin27/frameproof/46a61b3/docs/demo.en.gif)
+
+<sub>Real FrameProof output on an 8:51 video. The agent's answer is a sample: it has 2 broken references and 1 frame that the agent did not open.</sub>
+
 ## What you get
 
 - **The agent does not miss long parts of the video.** FrameProof takes a frame when the
   screen changes clearly. It also takes a frame at least every 15 seconds. If a frame is not
-  available, the report shows the gap. The program output is in Russian until 0.9.0:
-  `БЕЗ КАДРА  25:30 – 25:59   (29 с)` means "no frame from 25:30 to 25:59".
+  available, the report shows the gap: `NO FRAME  25:30 – 25:59   (29 s)`.
 - **You can check the answer.** Each claim about the screen has a tag, for example
   `[12:30 / f0097]`. The `frameproof verify` command finds an invented frame or an
   incorrect time. It does not call a model.
@@ -93,6 +98,23 @@ We measured version 0.8.0. Frame selection is the same in 0.8.1. For the full be
 versions and the commands to repeat it, see
 [bench/RESULTS.md](https://github.com/edvardgrishin27/frameproof/blob/46a61b3/bench/RESULTS.md).
 
+## Where it works
+
+| Host | What `frameproof install` adds | Live test on 2026-12-05 |
+|---|---|---|
+| Claude Code 2.1 | skill, reviewer agent, MCP | MCP: frames arrive as images, the answer passed `verify` |
+| Codex 0.153 | skill, reviewer agent, MCP | CODEX_STATUS_EN |
+| Antigravity 2.37, CLI 1.5 | skill, reviewer agent, MCP | MCP: index, search, frames, `verify`; the reviewer refuted a false claim from the frame |
+| DeepSeek Harness 0.2 | skill (shared with Codex), MCP | the skill and MCP work; DeepSeek models cannot view images, so the answer uses the screen text, and the agent says so |
+
+The MCP server is for hosts where the agent cannot open an image file itself: the
+`frameproof_frames` tool returns the frame in the tool result. To start it manually:
+`frameproof mcp`.
+
+In the Antigravity CLI without a UI (`agy -p`), you must allow the MCP calls in the
+`permissions.allow` setting, for example `mcp(frameproof/frameproof_frames)`. The app asks
+for permission itself.
+
 ## How it works
 
 ![How FrameProof works: video, index, search, frame, check](https://raw.githubusercontent.com/edvardgrishin27/frameproof/46a61b3/docs/how.en.png)
@@ -116,14 +138,13 @@ README at the commit we checked.
 | Checks the frame references in the answer | yes, `verify`, 11 codes | no | no |
 | Screen text (OCR) | yes, built in on macOS | no, the docs suggest a higher resolution [doc](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md) | not in the free version, yes in the paid one [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
 | The video stays on your computer | always | in `local` mode; with a Gemini key, the video goes to Google [doc](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md#choose-an-engine) | yes [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
-| MCP server | no, planned for 0.9.0 | no | yes [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md#mcp-server-claude-desktop--cursor--any-mcp-client) |
+| MCP server | yes, `frameproof mcp` | no | yes [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md#mcp-server-claude-desktop--cursor--any-mcp-client) |
 | Search across all watched videos | no | no | yes, `crv-ask` [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md#memory--ask-across-everything-youve-watched) |
-| Codex | skill format, not tested live | Codex plugin [doc](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md#codex) | skill through `npx skills` [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
+| Codex | skill, reviewer agent and MCP | Codex plugin [doc](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md#codex) | skill through `npx skills` [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
 | Kinescope | yes, its own downloader | through yt-dlp, which has no Kinescope downloader on 2026-12-05 | through yt-dlp, which has no Kinescope downloader on 2026-12-05 |
 
-Where other tools are better: claude-real-video has an MCP server and search across many
-videos. claude-video has a Codex plugin. FrameProof does not have these items yet. We plan
-MCP and Codex for version 0.9.0. Cloud models such as Gemini watch the full video, but you
+Where other tools are better: claude-real-video can search across all watched videos;
+FrameProof searches one index at a time. Cloud models such as Gemini watch the full video, but you
 must upload the video and use an API key.
 
 ## Check an answer
@@ -144,10 +165,13 @@ wrong. It starts only when you ask for it.
 ## Install
 
 ```bash
-pip install "frameproof[net]"   # [net] adds yt-dlp for links; local files do not need it
-frameproof doctor               # shows what is on your system
-frameproof install              # adds the skill and the reviewer agent to Claude Code
+pip install "frameproof[net,mcp]"   # net: yt-dlp for links; mcp: the MCP server
+frameproof doctor                   # shows your system and the agent hosts that it finds
+frameproof install --for auto       # all hosts found; or --for codex,antigravity
 ```
+
+After `pip install -U`, run `frameproof install --for auto --force` again: Codex,
+Antigravity and DeepSeek Harness get a copy of the skill.
 
 - **ffmpeg** is necessary: `brew install ffmpeg` on macOS, `sudo apt install ffmpeg` on
   Debian and Ubuntu.
@@ -157,8 +181,8 @@ frameproof install              # adds the skill and the reviewer agent to Claud
   with one flag. See the
   [reference](https://github.com/edvardgrishin27/frameproof/blob/46a61b3/docs/reference.en.md#off-the-mac).
 
-Other agents (Codex, Cursor, Copilot) can read the skill format:
-`npx skills add edvardgrishin27/frameproof -g`. We did a live test only in Claude Code.
+Other agents that read the skill format (Cursor, Copilot):
+`npx skills add edvardgrishin27/frameproof -g`. We did not test them live.
 
 ## Commands
 
@@ -171,7 +195,8 @@ Other agents (Codex, Cursor, Copilot) can read the skill format:
 | `report` | shows the coverage of an index |
 | `verify` | checks the tags in an answer against the index |
 | `doctor` | checks your system |
-| `install` | adds the skill and the reviewer agent to Claude Code |
+| `install` | adds the skill, the reviewer agent and MCP to agent hosts |
+| `mcp` | starts the MCP server for agent hosts |
 
 ## Limits
 
@@ -184,7 +209,8 @@ Other agents (Codex, Cursor, Copilot) can read the skill format:
 - The default mode is not fast. On a 38-minute video, frame selection and extraction took
   46 seconds, without download, transcription and OCR. The `--fast` flag decreases this to
   seconds, but you get fewer frames.
-- The program output is in Russian now. We plan English output for version 0.9.0.
+- The program output is in English or Russian: it follows the system language, or use
+  `--ui-lang en` or `FRAMEPROOF_LANG=en`.
 
 ## More information
 

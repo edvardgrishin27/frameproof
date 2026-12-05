@@ -108,16 +108,15 @@ pip install "frameproof[mlx]"   # + fast local transcription on Apple Silicon
 
 ```bash
 frameproof doctor               # what is available, what is missing
-frameproof install              # install the skill into Claude Code
+frameproof install --for auto   # skill, reviewer and MCP into agent hosts
 ```
 
 ```bash
-npx skills add edvardgrishin27/frameproof -g   # Codex, Cursor, Copilot, others
+npx skills add edvardgrishin27/frameproof -g   # Cursor, Copilot and other hosts
 ```
 
-> We have **not** verified this outside Claude Code. The `SKILL.md` format is portable
-> and the manifests are in place, but we will not claim support we did not test — see
-> [CLAIMS.md](../CLAIMS.md).
+> We tested Claude Code, Codex, Antigravity and DeepSeek Harness live; see
+> [Agent hosts and MCP](#agent-hosts-and-mcp). We did not test Cursor or Copilot.
 
 Requires `ffmpeg`. Everything else is optional and degrades gracefully.
 **No API keys, ever.**
@@ -305,6 +304,48 @@ page yielded one word at 1280 and full filenames and commit lines at 2560. Recog
 therefore runs on a separate full-resolution copy that is deleted right after, controlled
 by `--ocr-width`. What you show stays cheap.
 
+## Agent hosts and MCP
+
+```bash
+pip install "frameproof[net,mcp]"
+frameproof install --for auto            # all hosts found
+frameproof install --for codex,dsh       # or by name: claude, codex, antigravity, dsh
+frameproof install --for all --dry-run   # only show what goes where
+```
+
+| Host | Skill | Reviewer agent | MCP server |
+|---|---|---|---|
+| Claude Code | `~/.claude/skills/frameproof` (link) | `~/.claude/agents/frameproof-adversary.md` | `claude mcp add --scope user` |
+| Codex | `~/.agents/skills/frameproof` (copy) | `$CODEX_HOME/agents/frameproof-adversary.toml`, no shell, apps or plugins | `codex mcp add` |
+| Antigravity | `~/.gemini/config/skills/frameproof` (copy) | `~/.gemini/config/agents/frameproof-adversary.md`, `read_file` only | `~/.gemini/config/mcp_config.json` |
+| DeepSeek Harness | `~/.agents/skills/frameproof` (shared with Codex) | no agent files: the skill starts a subagent with `references/adversary.md` | an `@deepseek-ai/dsh-mcp-client` row in `$DSH_HOME/cordis.patch.yml` |
+
+The paths come from the official documentation of each host on 2026-12-05. Before it
+changes `mcp_config.json` or `cordis.patch.yml`, install keeps a `*.frameproof-backup` copy.
+It does not replace an existing install without `--force`. The MCP server starts with an
+absolute Python path, because apps started from the Dock do not see the terminal PATH.
+
+**MCP tools:** `frameproof_index` (builds the index in a separate process and waits up to
+45 s; if it is not ready, it returns the index folder), `frameproof_status`,
+`frameproof_report`, `frameproof_search`, `frameproof_frames` (returns the frames as images
+and logs them like the CLI), `frameproof_caption`, `frameproof_verify` (takes the answer text
+or a file path).
+
+**Output language.** The program writes in English or Russian: the `--ui-lang ru|en` flag,
+the `FRAMEPROOF_LANG` variable, else the system language (on macOS, apps started from the
+Dock use the language from the system settings). `--lang` of `index` is the speech
+transcription language, not the UI language. The skill is installed in the same language.
+
+**Live tests on 2026-12-05:**
+- Claude Code 2.1.327: opened a frame as an image through MCP; the answer passed `verify`.
+- Antigravity CLI 1.5.25: through MCP, built the index of a local file, searched, opened
+  frames as images, `verify` with no failures. The `frameproof-adversary` reviewer opened the
+  frames with `read_file`, confirmed the correct claim and refuted the false one.
+- DeepSeek Harness 0.2.2-rc.3: the skill and MCP loaded. DeepSeek models in this version
+  declare no image input, so the agent answers from the screen text and warns about it; a
+  pixel-level second look is not possible there.
+- Codex 0.153.4: CODEX_LIVE_EN
+
 ## Use in Claude Code
 
 After `frameproof install`, just ask: *"watch this video and tell me which command he
@@ -337,8 +378,8 @@ The full list is in [CLAIMS.md](../CLAIMS.md). The short version:
   Anyone paging honestly through a whole video pays more here. A contact sheet
   (`frames --sheet`, 16 thumbnails for the price of one frame) covers part of that case,
   but its savings were never measured, so no number is claimed here.
-- **Untested outside Claude Code.** Portable format, manifests in place, no live run on
-  Codex, Cursor or Copilot.
+- **Cursor and Copilot are not tested live.** Claude Code, Codex, Antigravity and DeepSeek
+  Harness are; see [Agent hosts and MCP](#agent-hosts-and-mcp).
 - **Grew on a MacBook.** Apple Vision for OCR, mlx-whisper for local transcription.
   The doors out are open (`--ocr-command`, `--subs`) and `Windows.Media.Ocr` fits the
   contract, but that was verified by a stranger over email, not by our CI. Our CI runs the
@@ -350,11 +391,7 @@ The full list is in [CLAIMS.md](../CLAIMS.md). The short version:
 - **The blind reviewer is noisy** — a third false alarms on correct claims. It never
   runs on its own and never deletes anything. Selling it as "automatic verification"
   would be a lie.
-- **No MCP server, no speaker diarisation, no web UI.** Other tools have them. We plan the
-  MCP server and Codex installation for version 0.9.0.
-- **The CLI speaks Russian** (`покрытие: 97 %`, `кадров не нашлось`) while this README
-  is in English. For a Russian-speaking audience that is a feature; for everyone else it
-  is friction, better said here than discovered in an issue.
+- **No speaker diarisation, no web UI, no search across all videos.** Other tools have them.
 
 Russian reference: [reference.ru.md](reference.ru.md)
 
