@@ -67,3 +67,18 @@ def test_значок_версии_в_readme_совпадает_с_пакето�
         m = re.search(r"badge/version-([\d.]+)-", text)
         assert m, f"в {name} нет значка версии"
         assert m.group(1) == __version__, f"{name}: значок {m.group(1)}, пакет {__version__}"
+
+
+def test_старая_ссылка_на_проверяющего_жива():
+    """0.8.x ставили симлинк ~/.claude/agents/frameproof-adversary.md на этот файл.
+
+    Убрать его значит сломать проверяющего у всех, кто обновился через git pull.
+    Он должен совпадать с тем, что пишет install для Claude Code по-русски.
+    """
+    from frameproof import i18n
+    from frameproof.install import claude_agent_text
+
+    i18n.set_lang("ru")
+    path = os.path.join(ROOT, "frameproof", "assets", "agents", "frameproof-adversary.md")
+    with open(path, encoding="utf-8") as fh:
+        assert fh.read() == claude_agent_text("ru")

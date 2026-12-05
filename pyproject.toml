@@ -48,7 +48,7 @@ packages = ["frameproof"]
 # contrib/ едет туда же и по той же причине: README предлагает
 # `--ocr-command "python .../ocr_windows.py"`, и после pip install этот файл
 # должен где-то лежать. Ровно на этом уже спотыкались с навыком.
-frameproof = ["py.typed", "assets/skill/*.md", "assets/skill/references/*.md", "assets/skill-en/*.md", "assets/skill-en/references/*.md", "contrib/*.py"]
+frameproof = ["py.typed", "assets/skill/*.md", "assets/skill/references/*.md", "assets/skill-en/*.md", "assets/skill-en/references/*.md", "assets/agents/*.md", "contrib/*.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

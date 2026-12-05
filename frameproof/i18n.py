@@ -42,7 +42,32 @@ def lang() -> str:
         value = os.environ.get(var)
         if value and value not in ("C", "POSIX") and not value.startswith("C."):
             return "ru" if value.lower().startswith("ru") else "en"
+    # Приложения macOS, запущенные из Dock (Codex, Antigravity, DeepSeek Harness),
+    # не получают LANG от терминала. Тогда язык берется из настроек системы.
+    mac = _mac_locale()
+    if mac:
+        return "ru" if mac.lower().startswith("ru") else "en"
     return "en"
+
+
+_mac_cache: list[str | None] = []
+
+
+def _mac_locale() -> str | None:
+    import sys
+
+    if sys.platform != "darwin":
+        return None
+    if not _mac_cache:
+        import subprocess
+
+        try:
+            got = subprocess.run(["defaults", "read", "-g", "AppleLocale"],
+                                 capture_output=True, text=True, timeout=2)
+            _mac_cache.append(got.stdout.strip() or None)
+        except (OSError, subprocess.SubprocessError):
+            _mac_cache.append(None)
+    return _mac_cache[0]
 
 
 def set_lang(value: str | None) -> None:
