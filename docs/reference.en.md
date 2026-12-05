@@ -293,7 +293,7 @@ All three work offline and send nothing to the network.
   language. FrameProof gives it a copy of the frame that is at least 2560 px wide and
   removes words with a confidence below 60. On 7 frames of a screencast, these two
   settings gave 0.64 of the words that Apple Vision found, with 30 extra words; without them,
-  0.55 with 150 extra words. tesseract is slower: approximately 1 to 2 seconds for each frame
+  0.55 with 195 extra words. tesseract is slower: approximately 1 to 2 seconds for each frame
   on each CPU core.
 - To select the language: `FRAMEPROOF_OCR_LANG` (for example `ru`, `en-US` on Windows,
   `rus+eng` for tesseract).
@@ -402,11 +402,11 @@ The full list is in [CLAIMS.md](../CLAIMS.md). The short version:
   but its savings were never measured, so no number is claimed here.
 - **Cursor and Copilot are not tested live.** Claude Code, Codex, Antigravity and DeepSeek
   Harness are; see [Agent hosts and MCP](#agent-hosts-and-mcp).
-- **Grew on a MacBook.** Apple Vision for OCR, mlx-whisper for local transcription.
-  The doors out are open (`--ocr-command`, `--subs`) and `Windows.Media.Ocr` fits the
-  contract, but that was verified by a stranger over email, not by our CI. Our CI runs the
-  tests with real ffmpeg on Linux, macOS and Windows; OCR and transcription there are not
-  covered.
+- **Grew on a MacBook.** Text recognition is now built in on all three systems, and CI
+  makes each engine read a real image with text on macOS, Windows and Linux. But we did not
+  measure the quality on Windows, and tesseract on Linux reads less than Apple Vision (see
+  the OCR section). Local speech transcription is still fast only on Apple Silicon
+  (mlx-whisper); on other systems, use `openai-whisper` or your own subtitles (`--subs`).
 - **Kinescope rests on one public video** — no encryption, no signature. Chunked
   download over a *signed* link has never run live: the person who held such a link hit
   a 410 before reaching it. ClearKey videos are refused on principle.

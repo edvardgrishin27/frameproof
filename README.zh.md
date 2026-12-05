@@ -159,8 +159,8 @@ Antigravity 和 DeepSeek Harness 使用的是技能的副本。
   `frameproof doctor` 检查，看 JS 那一行。
 - **屏幕文字**（`--ocr`）在 macOS（Apple Vision）和 Windows（Windows.Media.Ocr）上无需设置。
   在 Linux 上请安装 tesseract：`sudo apt install tesseract-ocr`，中文还需要
-  `tesseract-ocr-chi-sim`，并设置 `FRAMEPROOF_OCR_LANG=chi_sim+eng`。找到了哪个引擎，
-  `frameproof doctor` 会显示。
+  `tesseract-ocr-chi-sim`，并设置 `FRAMEPROOF_OCR_LANG=chi_sim+eng`。在 macOS 上识别中文：
+  `FRAMEPROOF_OCR_LANG=zh-Hans,en-US`。找到了哪个引擎，`frameproof doctor` 会显示。
 
 其他能读取技能格式的智能体（Cursor、Copilot）：`npx skills add edvardgrishin27/frameproof -g`。
 我们没有实测过它们。

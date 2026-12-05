@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 import json
 import os
 
@@ -113,3 +114,22 @@ def test_ссылки_readme_en_на_версию_релиза():
     for ref, path in refs:
         assert ref == f"v{__version__}", (ref, path)
         assert (root / path).exists(), path
+
+
+@pytest.mark.parametrize("name", ["README.md", "README.en.md", "README.zh.md", "README.es.md"])
+def test_readme_относительные_ссылки_живые(name):
+    """Все относительные ссылки и картинки в README ведут на существующие файлы,
+    и в каждом README есть переключатель на остальные три языка."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    text = (root / name).read_text(encoding="utf-8")
+    for target in re.findall(r"\]\(([^)\s#]+)(?:#[^)]*)?\)", text):
+        if "://" in target:
+            continue
+        assert (root / target).exists(), f"{name}: {target}"
+    head = text.splitlines()[0]
+    for other in ("README.md", "README.en.md", "README.zh.md", "README.es.md"):
+        if other != name:
+            assert other in head, f"{name}: нет ссылки на {other}"
