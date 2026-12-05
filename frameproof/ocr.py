@@ -212,7 +212,12 @@ def lang_for(name: str | None, value: str) -> str:
                 if item not in out:
                     out.append(item)
                 continue
-            row = next((r for r in _LANGS if low.split("-")[0] in r[2]), None)
+            parts = low.split("-")
+            # zh-Hant-TW, zh-MO: традиционное письмо по подтегу письма или региону.
+            if parts[0] == "zh" and ("hant" in parts or {"tw", "hk", "mo"} & set(parts[1:])):
+                row = next(r for r in _LANGS if r[1] == "chi_tra")
+            else:
+                row = next((r for r in _LANGS if parts[0] in r[2]), None)
         item = (row[1] if name == "tesseract" else row[0]) if row else tok
         if item not in out:
             out.append(item)

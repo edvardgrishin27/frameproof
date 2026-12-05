@@ -186,6 +186,9 @@ def test_index_ocr_и_поиск_по_экрану(tmp_path):
     ("vision", "en-GB", "en-GB"),          # тег с регионом для Vision и Windows не трогаем
     ("windows", "pt-PT", "pt-PT"),
     ("tesseract", "en-GB,pt-PT", "eng+por"),
+    ("tesseract", "zh-Hant-TW", "chi_tra"),
+    ("tesseract", "zh-MO", "chi_tra"),
+    ("tesseract", "zh-Hans-CN", "chi_sim"),
 ])
 def test_язык_в_формате_движка(engine_name, value, want):
     assert ocr.lang_for(engine_name, value) == want
