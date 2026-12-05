@@ -108,7 +108,7 @@ def _одна(binary: str, язык: str, путь: str) -> tuple[str, str, str]
         return путь, "", str(exc)
     if r.returncode != 0:
         # чаще всего это отсутствующий языковой пакет: говорим прямо
-        return путь, "", r.stderr.decode("utf-8", "replace").strip()[:200]
+        return путь, "", " ".join(r.stderr.decode("utf-8", "replace").split())[:200]
     вывод = r.stdout.decode("utf-8", "replace")
     if not вывод.startswith("level\t"):
         return путь, "", L("tesseract ответил не таблицей tsv", "tesseract did not reply with a tsv table")

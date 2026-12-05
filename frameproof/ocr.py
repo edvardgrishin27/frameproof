@@ -194,17 +194,26 @@ _LANGS = [
 
 def lang_for(name: str | None, value: str) -> str:
     """FRAMEPROOF_OCR_LANG в формате движка: `ru,en` -> `rus+eng` для tesseract,
-    `rus+eng` -> `ru-RU,en-US` для Vision и Windows. Незнакомый код идет как есть:
-    сам движок проверит, установлен ли он, и скажет об этом."""
+    `rus+eng` -> `ru-RU,en-US` для Vision и Windows.
+
+    Сначала точное совпадение (полный тег, код tesseract, известный синоним), и только
+    потом основной подтег: иначе `zh-Hant` попадал бы в строку `zh-Hans`. Тег с регионом
+    для Vision и Windows остается как написан (`en-GB` не становится `en-US`). Незнакомый
+    код идет как есть: движок сам проверит, установлен ли он, и скажет об этом.
+    """
     out: list[str] = []
     for tok in [t for t in re.split(r"[,+\s]+", value.strip()) if t]:
         low = tok.lower().replace("_", "-")
-        hit = None
-        for bcp, tess, aliases in _LANGS:
-            if low in (bcp.lower(), tess.replace("_", "-"), *aliases) or low.split("-")[0] in aliases:
-                hit = tess if name == "tesseract" else bcp
-                break
-        item = hit or tok
+        row = next((r for r in _LANGS
+                    if low in (r[0].lower(), r[1].replace("_", "-"), *r[2])), None)
+        if row is None and "-" in low:
+            if name != "tesseract":
+                item = tok
+                if item not in out:
+                    out.append(item)
+                continue
+            row = next((r for r in _LANGS if low.split("-")[0] in r[2]), None)
+        item = (row[1] if name == "tesseract" else row[0]) if row else tok
         if item not in out:
             out.append(item)
     return ("+" if name == "tesseract" else ",").join(out)
@@ -315,11 +324,14 @@ def recognize(paths: list[str], *, cache_dir: str, command: str | None = None,
     chain = _chain(command)
     for n, name in enumerate(chain):
         mine: list[str] = []
-        got = _recognize_with(name, paths, cache_dir=cache_dir, command=command, errors=mine)
+        warns: list[str] = []
+        got = _recognize_with(name, paths, cache_dir=cache_dir, command=command, errors=mine,
+                              warnings=warns)
         # Пустой ответ без ошибок значит «текста на кадрах нет»: второй движок не нужен.
+        # Предупреждение (язык не найден) тоже не повод: движок работал.
         if got or not mine or n == len(chain) - 1:
             if errors is not None:
-                errors.extend(mine)
+                errors.extend(warns + mine)
             return got
         # Следующий движок в цепочке: ошибки этого показываем, только если и он не смог.
         if errors is not None and mine:
@@ -328,7 +340,7 @@ def recognize(paths: list[str], *, cache_dir: str, command: str | None = None,
 
 
 def _recognize_with(name: str, paths: list[str], *, cache_dir: str, command: str | None,
-                    errors: list[str]) -> dict[str, str]:
+                    errors: list[str], warnings: list[str]) -> dict[str, str]:
     argv = _argv(name, command, cache_dir, errors)
     if not argv:
         return {}
@@ -347,36 +359,38 @@ def _recognize_with(name: str, paths: list[str], *, cache_dir: str, command: str
             proc = subprocess.run([*argv, *chunk], capture_output=True, timeout=OCR_TIMEOUT,
                                   stdin=subprocess.DEVNULL, env=env)
         except subprocess.TimeoutExpired:
-            if errors is not None:
-                errors.append(L(f"партия из {len(chunk)} кадров не уложилась в {OCR_TIMEOUT} с",
-                                f"a batch of {len(chunk)} frames took more than {OCR_TIMEOUT} s"))
+            errors.append(L(f"партия из {len(chunk)} кадров не уложилась в {OCR_TIMEOUT} с",
+                            f"a batch of {len(chunk)} frames took more than {OCR_TIMEOUT} s"))
             continue
         except OSError as exc:
-            if errors is not None:
-                errors.append(L(f"не запустился: {exc}", f"did not start: {exc}"))
+            errors.append(L(f"не запустился: {exc}", f"did not start: {exc}"))
             continue
         if proc.returncode != 0:
             # Раньше партия молча пропускалась, и 60 кадров оставались без текста.
-            if errors is not None:
-                tail = _decode(proc.stderr or b"").strip()[-300:]
-                errors.append(L(f"партия из {len(chunk)} кадров: код {proc.returncode}",
-                                f"a batch of {len(chunk)} frames: exit code {proc.returncode}")
-                              + (f", {tail}" if tail else ""))
+            tail = _decode(proc.stderr or b"").strip()[-300:]
+            errors.append(L(f"партия из {len(chunk)} кадров: код {proc.returncode}",
+                            f"a batch of {len(chunk)} frames: exit code {proc.returncode}")
+                          + (f", {tail}" if tail else ""))
             continue
         for line in _decode(proc.stdout).splitlines():
             path, _, text = line.partition("\t")
             if path:
                 out[path] = text.strip()
         # Код 0, но часть кадров не прочиталась: распознаватель пишет их в stderr.
-        # Строки с «⚠» это предупреждения (язык не найден и т.п.), а не сбой кадра.
+        # Свой распознаватель вправе писать в stderr что угодно (загрузка модели,
+        # прогресс): при коде 0 его stderr не читаем.
+        if name == "command":
+            continue
+        # Встроенные пишут «⚠ ...» для предупреждений и «<путь>: <причина>» для кадра,
+        # который не прочитался. Остальные строки не считаем.
         lines = [ln.strip() for ln in _decode(proc.stderr or b"").splitlines() if ln.strip()]
-        for w in dict.fromkeys(ln for ln in lines if ln.startswith("⚠")):
-            if w.lstrip("⚠ ") not in " ".join(errors):
-                errors.append(w.lstrip("⚠ "))
-        bad = [ln for ln in lines if not ln.startswith("⚠")]
+        for w in dict.fromkeys(ln.lstrip("⚠ ") for ln in lines if ln.startswith("⚠")):
+            if w not in warnings:
+                warnings.append(w)
+        bad = [ln for ln in lines if any(ln.startswith(p + ":") for p in chunk)]
         if bad:
             errors.append(L(f"не прочиталось кадров: {len(bad)}, например: ",
-                            f"frames not read: {len(bad)}, for example: ") + bad[-1].strip()[-200:])
+                            f"frames not read: {len(bad)}, for example: ") + bad[-1][-200:])
     return out
 
 

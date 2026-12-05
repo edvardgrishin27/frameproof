@@ -334,9 +334,17 @@ def cmd_report(args: argparse.Namespace) -> int:
 
 
 def _tess_langs() -> str:
-    from .ocr import contrib_module
+    from .ocr import contrib_module, lang_for
 
-    return contrib_module("ocr_tesseract").languages() or "?"
+    # Как при распознавании: FRAMEPROOF_OCR_LANG сначала переводится в коды tesseract.
+    want = os.environ.get("FRAMEPROOF_OCR_LANG")
+    if want:
+        os.environ["FRAMEPROOF_OCR_LANG"] = lang_for("tesseract", want)
+    try:
+        return contrib_module("ocr_tesseract").languages() or "?"
+    finally:
+        if want:
+            os.environ["FRAMEPROOF_OCR_LANG"] = want
 
 
 def cmd_doctor(_: argparse.Namespace) -> int:

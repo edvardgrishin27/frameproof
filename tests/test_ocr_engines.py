@@ -179,6 +179,13 @@ def test_index_ocr_и_поиск_по_экрану(tmp_path):
     ("windows", "chi_sim+eng", "zh-Hans,en-US"),
     ("windows", "es", "es-ES"),
     ("tesseract", "klingon", "klingon"),  # незнакомый код идет как есть, движок скажет сам
+    ("tesseract", "zh-Hant", "chi_tra"),
+    ("tesseract", "zh-TW,zh-HK", "chi_tra"),
+    ("vision", "zh-Hant", "zh-Hant"),
+    ("windows", "chi_tra", "zh-Hant"),
+    ("vision", "en-GB", "en-GB"),          # тег с регионом для Vision и Windows не трогаем
+    ("windows", "pt-PT", "pt-PT"),
+    ("tesseract", "en-GB,pt-PT", "eng+por"),
 ])
 def test_язык_в_формате_движка(engine_name, value, want):
     assert ocr.lang_for(engine_name, value) == want
@@ -231,3 +238,16 @@ def test_неизвестный_язык_tesseract_с_предупреждени
     got = ocr.recognize([img], cache_dir=str(tmp_path / "c"), errors=errors)
     assert "2026" in got.get(img, ""), (got, errors)
     assert any("klingon" in e for e in errors), errors
+
+
+def test_свой_распознаватель_с_логами_не_дает_ложных_ошибок(tmp_path):
+    """Свой --ocr-command пишет в stderr прогресс: при коде 0 это не сбой кадров."""
+    script = tmp_path / "noisy.py"
+    script.write_text("import sys\nfor p in sys.argv[1:]:\n"
+                      "    print('progress', p, file=sys.stderr)\n    print(p + '\\tok')\n",
+                      encoding="utf-8")
+    paths = [str(tmp_path / "a.png"), str(tmp_path / "b.png")]
+    errors: list[str] = []
+    got = ocr.recognize(paths, cache_dir=str(tmp_path), command=f'"{sys.executable}" "{script}"',
+                        errors=errors)
+    assert got == {p: "ok" for p in paths} and errors == [], (got, errors)

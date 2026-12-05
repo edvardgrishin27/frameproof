@@ -85,14 +85,17 @@ async def _картинка(img, sto, путь: str, предел: int):
         t = img.BitmapTransform()
         t.scaled_width, t.scaled_height = max(1, int(w * k)), max(1, int(h * k))
         t.interpolation_mode = img.BitmapInterpolationMode.FANT
-        # В pywinrt 3.x (Python 3.10) перегрузка с пятью аргументами называется иначе,
-        # в 4.x старое имя оставлено как псевдоним.
-        с_преобразованием = (getattr(декодер, "get_software_bitmap_transformed_async", None)
-                             or декодер.get_software_bitmap_async)
-        return await с_преобразованием(
-            img.BitmapPixelFormat.BGRA8, img.BitmapAlphaMode.PREMULTIPLIED, t,
-            img.ExifOrientationMode.IGNORE_EXIF_ORIENTATION,
-            img.ColorManagementMode.DO_NOT_COLOR_MANAGE)
+        аргументы = (img.BitmapPixelFormat.BGRA8, img.BitmapAlphaMode.PREMULTIPLIED, t,
+                     img.ExifOrientationMode.IGNORE_EXIF_ORIENTATION,
+                     img.ColorManagementMode.DO_NOT_COLOR_MANAGE)
+        # pywinrt 4.x: перегрузка с пятью аргументами у get_software_bitmap_async.
+        # pywinrt 3.x (Python 3.10): только get_software_bitmap_transformed_async; в 4.x
+        # это имя устарело и печатает предупреждение, поэтому оно второе.
+        try:
+            операция = декодер.get_software_bitmap_async(*аргументы)
+        except TypeError:
+            операция = декодер.get_software_bitmap_transformed_async(*аргументы)
+        return await операция
     finally:
         поток.close()
 
