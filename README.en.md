@@ -94,7 +94,7 @@ In claude-video, you can manually set the `efficient` mode with a large `--max-f
 `--no-dedup`. On all three videos, this gives shorter gaps than FrameProof. But you must know
 these three settings, and on the talk it gave 107,523 frames.
 
-We measured version 0.8.0. Frame selection is the same in 0.8.1. For the full benchmark, the
+We measured version 0.8.0. Frame selection is the same in 0.9.0. For the full benchmark, the
 versions and the commands to repeat it, see
 [bench/RESULTS.md](https://github.com/edvardgrishin27/frameproof/blob/46a61b3/bench/RESULTS.md).
 
@@ -104,7 +104,7 @@ versions and the commands to repeat it, see
 |---|---|---|
 | Claude Code 2.1 | skill, reviewer agent, MCP | MCP: frames arrive as images, the answer passed `verify` |
 | Codex 0.153 | skill, reviewer agent, MCP | CODEX_STATUS_EN |
-| Antigravity 2.37, CLI 1.5 | skill, reviewer agent, MCP | MCP: index, search, frames, `verify`; the reviewer refuted a false claim from the frame |
+| Antigravity 2.37 | skill, reviewer agent, MCP | in CLI 1.5 (`agy -p`) through MCP: index, search, frames, `verify`; the reviewer refuted a false claim from the frame |
 | DeepSeek Harness 0.2 | skill (shared with Codex), MCP | the skill and MCP work; DeepSeek models cannot view images, so the answer uses the screen text, and the agent says so |
 
 The MCP server is for hosts where the agent cannot open an image file itself: the
@@ -131,7 +131,7 @@ for permission itself.
 Comparison as of 2026-12-05. 🔬 means "we measured it". A [doc] link goes to the author's
 README at the commit we checked.
 
-| | FrameProof 0.8.1 | claude-video 0.3.2 | claude-real-video 0.10.8 |
+| | FrameProof 0.9.0 | claude-video 0.3.2 | claude-real-video 0.10.8 |
 |---|---|---|---|
 | How it selects frames by default | at each clear change on the screen, and at least every 15 s | at scene changes, up to 100 frames [doc](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md#detail-and-focus) | at scene changes, without duplicates [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
 | Longest stretch with no frame, 38:32 screencast | 🔬 0:14 | 🔬 20:51 | 🔬 2:23 |

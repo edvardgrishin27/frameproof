@@ -69,7 +69,7 @@ def extract(
             check=False,
         )
         if proc.returncode != 0 or not os.path.exists(path) or not os.path.getsize(path):
-            last_error = (proc.stderr or "").strip()[-300:] or f"код {proc.returncode}"
+            last_error = (proc.stderr or "").strip()[-300:] or L(f"код {proc.returncode}", f"exit code {proc.returncode}")
             if os.path.exists(path):
                 os.remove(path)          # пустой или битый файл: в индекс он не пойдёт
             continue

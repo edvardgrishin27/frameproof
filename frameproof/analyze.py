@@ -75,7 +75,8 @@ def _keyframe_times(*, stamps: list[float], decoded: int) -> list[float]:
     """
     if len(stamps) < decoded:
         raise FastModeUnreliable(
-            f"ffmpeg дал {len(stamps)} меток времени на {decoded} ключевых кадров")
+            L(f"ffmpeg дал {len(stamps)} меток времени на {decoded} ключевых кадров",
+              f"ffmpeg gave {len(stamps)} timestamps for {decoded} keyframes"))
     return stamps[:decoded]
 
 
@@ -255,7 +256,7 @@ def analyze(info: VideoInfo, *, fps: float = ANALYZE_FPS, width: int = ANALYZE_W
     # stderr в файл, а не в пайп: в быстром проходе showinfo пишет строку на кадр,
     # и пайп на пару сотен килобайт заблокировал бы ffmpeg насмерть.
     log = tempfile.TemporaryFile()
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=log)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=log, stdin=subprocess.DEVNULL)
     try:
         assert proc.stdout is not None
         while True:

@@ -10,8 +10,6 @@ import json
 import os
 import pytest
 
-tomllib = pytest.importorskip("tomllib")
-
 from frameproof import i18n
 from frameproof.__main__ import main
 
@@ -34,6 +32,7 @@ def _frontmatter(path):
 
 
 def test_codex_навык_агент_mcp(fake_home, capsys):
+    tomllib = pytest.importorskip("tomllib")
     assert main(["install", "--for", "codex", "--no-mcp"]) == 0
     skill = fake_home / ".agents" / "skills" / "frameproof" / "SKILL.md"
     assert skill.exists()
@@ -143,3 +142,79 @@ def test_antigravity_пустой_конфиг(fake_home, capsys):
     main(["install", "--for", "antigravity"])
     data = json.loads((cfg / "mcp_config.json").read_text(encoding="utf-8"))
     assert "frameproof" in data["mcpServers"]
+
+
+def _dsh(fake_home, text):
+    d = fake_home / ".dsh"
+    d.mkdir(exist_ok=True)
+    (d / "cordis.patch.yml").write_text(text, encoding="utf-8")
+    return d / "cordis.patch.yml"
+
+
+def test_dsh_без_второй_метки_ничего_не_удаляет(fake_home, capsys):
+    from frameproof.install import DSH_BEGIN
+
+    user_row = "- id: my-row\n  config: {}\n"
+    path = _dsh(fake_home, f"{DSH_BEGIN}\n- insert: []\n{user_row}")
+    before = path.read_text(encoding="utf-8")
+    main(["install", "--for", "dsh", "--force"])
+    assert path.read_text(encoding="utf-8") == before
+    assert "изменен вручную" in capsys.readouterr().out
+
+
+def test_dsh_строка_вне_меток_не_дублируется(fake_home, capsys):
+    path = _dsh(fake_home, "- insert:\n    - id: mcp-frameproof\n      name: x\n")
+    before = path.read_text(encoding="utf-8")
+    main(["install", "--for", "dsh", "--force"])
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_dsh_сдвинутый_массив_не_трогаем(fake_home, capsys):
+    path = _dsh(fake_home, "  - id: a\n    config: {}\n")
+    before = path.read_text(encoding="utf-8")
+    main(["install", "--for", "dsh"])
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_dsh_первая_копия_не_затирается(fake_home, capsys):
+    path = _dsh(fake_home, "- id: original\n")
+    main(["install", "--for", "dsh"])
+    main(["install", "--for", "dsh", "--force"])
+    backup = path.with_name(path.name + ".frameproof-backup")
+    assert backup.read_text(encoding="utf-8") == "- id: original\n"
+
+
+@pytest.mark.parametrize("raw", ["[]", '{"mcpServers": null}', '{"mcpServers": []}'])
+def test_antigravity_странный_конфиг_не_роняет_установку(fake_home, capsys, raw):
+    cfg = fake_home / ".gemini" / "config"
+    cfg.mkdir(parents=True)
+    (cfg / "mcp_config.json").write_text(raw, encoding="utf-8")
+    assert main(["install", "--for", "antigravity,dsh"]) == 0
+    assert (cfg / "mcp_config.json").read_text(encoding="utf-8") == raw
+    assert (fake_home / ".dsh" / "cordis.patch.yml").exists(), "остальные среды поставились"
+
+
+def test_чужую_папку_навыка_не_удаляем(fake_home, capsys):
+    own = fake_home / ".gemini" / "config" / "skills" / "frameproof"
+    own.mkdir(parents=True)
+    (own / "notes.txt").write_text("мое", encoding="utf-8")
+    main(["install", "--for", "antigravity", "--no-mcp", "--force"])
+    assert (own / "notes.txt").exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="скрипт-заглушка на sh")
+def test_codex_mcp_через_cli(fake_home, capsys, monkeypatch):
+    """`codex mcp add` зовется полным путем из which и с теми же аргументами."""
+    bindir = fake_home / "bin"
+    bindir.mkdir()
+    log = fake_home / "calls.txt"
+    stub = bindir / "codex"
+    stub.write_text(f"#!/bin/sh\necho \"$@\" >> {log}\n"
+                    "[ \"$2\" = get ] && exit 1\nexit 0\n", encoding="utf-8")
+    stub.chmod(0o755)
+    monkeypatch.setenv("PATH", str(bindir))
+    main(["install", "--for", "codex"])
+    calls = log.read_text(encoding="utf-8").splitlines()
+    assert calls[0] == "mcp get frameproof"
+    assert calls[1].startswith("mcp add frameproof -- ") and calls[1].endswith("-m frameproof mcp")
+    assert "✓ MCP" in capsys.readouterr().out

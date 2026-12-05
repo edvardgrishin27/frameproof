@@ -27,6 +27,10 @@ JPEG = bytes.fromhex(
 
 @pytest.fixture
 def index(tmp_path):
+    return _build(tmp_path)
+
+
+def _build(tmp_path):
     d = tmp_path / "idx"
     (d / "frames").mkdir(parents=True)
     (d / "frames" / "f0000.jpg").write_bytes(JPEG)
@@ -92,3 +96,41 @@ def test_индекс_папки_без_индекса(tmp_path):
         return await s.call_tool("frameproof_report", {"index_folder": str(tmp_path)})
 
     assert "no index" in _text(asyncio.run(_session(go)))
+
+
+def test_параллельные_вызовы_не_путают_вывод(index):
+    async def go(s):
+        calls = []
+        for _ in range(6):
+            calls.append(s.call_tool("frameproof_report", {"index_folder": index}))
+            calls.append(s.call_tool("frameproof_search", {"index_folder": index, "query": "pricing"}))
+            calls.append(s.call_tool("frameproof_frames", {"index_folder": index, "ids": "f0000"}))
+        return await asyncio.gather(*calls)
+
+    results = asyncio.run(_session(go))
+    for n, r in enumerate(results):
+        kind = n % 3
+        text = _text(r)
+        if kind == 0:
+            assert "COVERAGE" in text and "f0000" not in text, text
+        elif kind == 1:
+            assert "screen: pricing table" in text, text
+        else:
+            assert len([c for c in r.content if c.type == "image"]) == 1, text
+
+
+def test_кадр_с_пробелом_в_пути(tmp_path):
+    import shutil
+
+    src = tmp_path / "src"
+    src.mkdir()
+    # Тот же индекс, но в папке с пробелом в имени.
+    d = tmp_path / "with space" / "idx"
+    d.parent.mkdir()
+    shutil.copytree(_build(src), d)
+
+    async def go(s):
+        return await s.call_tool("frameproof_frames", {"index_folder": str(d), "ids": "f0000"})
+
+    r = asyncio.run(_session(go))
+    assert len([c for c in r.content if c.type == "image"]) == 1, _text(r)

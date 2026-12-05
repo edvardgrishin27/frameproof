@@ -18,12 +18,15 @@ class ToolMissing(RuntimeError):
 def _install_hint(tool: str) -> str:
     """Как поставить инструмент на ЭТОЙ системе. Раньше везде советовался brew."""
     if tool not in ("ffmpeg", "ffprobe"):
-        return f"{tool} не найден в PATH"
+        return L(f"{tool} не найден в PATH", f"{tool} is not in PATH")
     if sys.platform == "darwin":
-        return f"{tool} не найден. Установите: brew install ffmpeg"
-    if sys.platform.startswith("win"):
-        return f"{tool} не найден. Установите: winget install Gyan.FFmpeg"
-    return f"{tool} не найден. Установите: sudo apt install ffmpeg (или пакет вашей системы)"
+        cmd = "brew install ffmpeg"
+    elif sys.platform.startswith("win"):
+        cmd = "winget install Gyan.FFmpeg"
+    else:
+        cmd = L("sudo apt install ffmpeg (или пакет вашей системы)",
+                "sudo apt install ffmpeg (or the package of your system)")
+    return L(f"{tool} не найден. Установите: {cmd}", f"{tool} not found. Install it: {cmd}")
 
 
 def which(tool: str) -> str:
@@ -35,11 +38,14 @@ def which(tool: str) -> str:
 
 def run(cmd: list[str], *, capture: bool = True, check: bool = True) -> subprocess.CompletedProcess:
     """Запуск без shell — аргументы никогда не склеиваются в строку."""
+    # stdin закрыт: ffmpeg читает stdin как команды, а внутри MCP-сервера stdin это
+    # канал протокола. Без DEVNULL ffmpeg мог бы съесть байты чужого JSON-RPC.
     return subprocess.run(
         cmd,
         capture_output=capture,
         text=capture,
         check=check,
+        stdin=subprocess.DEVNULL,
     )
 
 

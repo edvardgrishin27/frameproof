@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import contextlib
 import io
 import os
@@ -24,7 +25,7 @@ import re
 import subprocess
 import sys
 import tempfile
-import time
+import threading
 
 try:  # SDK 2.x
     from mcp.server.mcpserver import Image, MCPServer as _Server
@@ -34,6 +35,7 @@ except ImportError:  # SDK 1.x
 
 from . import __version__
 from .i18n import L
+from .i18n import lang as _ui_lang
 
 INSTRUCTIONS = (
     "FrameProof lets you watch a video. Order: frameproof_index (link or file) -> "
@@ -49,17 +51,25 @@ server = _Server("frameproof", instructions=INSTRUCTIONS)
 #: Процессы индексации, запущенные этим сервером: папка индекса -> процесс.
 _jobs: dict[str, subprocess.Popen] = {}
 
-_IMG = re.compile(r"(\S+\.(?:jpg|jpeg|png))\b")
+#: Путь к картинке в строке вывода `frames`: «[0:11 / f0002] <путь>  (1196 токенов)»
+#: или «обзор 0:00–1:00: <путь>  (598 токенов)». Путь может содержать пробелы
+#: (C:\Users\John Smith\...), поэтому он ограничен форматом строки, а не пробелом.
+_IMG = re.compile(r"(?:^\[[^\]]+\]\s+|:\s)(.+?\.(?:jpe?g|png))\s{2}\(", re.M)
+
+#: Команды печатают через sys.stdout, а SDK 2.x зовет синхронные инструменты в
+#: потоках. Подмена sys.stdout общая на процесс: без замка параллельные вызовы
+#: перемешивали вывод, а текст мог уйти в настоящий stdout, то есть в канал протокола.
+_LOCK = threading.Lock()
 
 
 def _run(func, **kwargs) -> tuple[int, str]:
     """Вызвать команду CLI и вернуть код и весь ее вывод (stdout + stderr)."""
     buf = io.StringIO()
-    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+    with _LOCK, contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
         try:
             code = func(argparse.Namespace(**kwargs))
         except SystemExit as exc:  # argparse и ранние выходы
-            code = int(exc.code or 0)
+            code = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
         except Exception as exc:  # noqa: BLE001 ошибка должна дойти до агента текстом
             print(L("ошибка: ", "error: ") + str(exc))
             code = 1
@@ -102,7 +112,7 @@ def _status_text(out_dir: str) -> str:
 
 
 @server.tool()
-def frameproof_index(target: str, ocr: bool = True, max_gap: float = 15.0,
+async def frameproof_index(target: str, ocr: bool = True, max_gap: float = 15.0,
                      lang: str | None = None, subs: str | None = None,
                      t_from: str | None = None, t_to: str | None = None,
                      out: str | None = None, wait_seconds: int = 45) -> str:
@@ -115,25 +125,39 @@ def frameproof_index(target: str, ocr: bool = True, max_gap: float = 15.0,
     A long video takes minutes: if the index is not ready after wait_seconds, the tool
     returns the index folder; then call frameproof_status with it.
     """
+    from .pipeline import _похоже_на_ссылку
+
+    target = target.strip()
+    if target.startswith("-"):
+        return L(f"это не ссылка и не файл: {target!r}", f"this is not a link or a file: {target!r}")
+    if not _похоже_на_ссылку(target):
+        target = os.path.expanduser(target)
+        if not os.path.exists(target):
+            return L(f"файл не найден: {target}", f"file not found: {target}")
     out_dir = _index_dir(target, out)
-    os.makedirs(out_dir, exist_ok=True)
     job = _jobs.get(out_dir)
     if job is not None and job.poll() is None:
         return _status_text(out_dir)
-    cmd = [sys.executable, "-m", "frameproof", "index", target, "--out", out_dir,
+    os.makedirs(out_dir, exist_ok=True)
+    cmd = [sys.executable, "-m", "frameproof", "index", "--out", out_dir,
            "--max-gap", str(max_gap)]
     if ocr:
         cmd.append("--ocr")
     for flag, value in (("--lang", lang), ("--subs", subs), ("--from", t_from), ("--to", t_to)):
         if value:
             cmd += [flag, value]
-    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    cmd += ["--", target]
+    # Язык вывода сервера переходит к процессу индексации, иначе `--ui-lang` терялся.
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", FRAMEPROOF_LANG=_ui_lang())
     with open(_log_path(out_dir), "w", encoding="utf-8") as log:
         _jobs[out_dir] = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT,
                                           stdin=subprocess.DEVNULL, env=env)
-    deadline = time.time() + max(0, min(wait_seconds, 240))
-    while time.time() < deadline and _jobs[out_dir].poll() is None:
-        time.sleep(0.5)
+    # Ожидание асинхронное: сервер тем временем отвечает на другие вызовы.
+    waited = 0.0
+    limit = max(0, min(wait_seconds, 240))
+    while waited < limit and _jobs[out_dir].poll() is None:
+        await asyncio.sleep(0.5)
+        waited += 0.5
     return _status_text(out_dir)
 
 
@@ -179,9 +203,7 @@ def frameproof_frames(index_folder: str, at: str | None = None, ids: str | None 
         return result
     seen: set[str] = set()
     for m in _IMG.finditer(text):
-        path = os.path.expanduser(m.group(1))
-        if not os.path.isabs(path):
-            path = os.path.join(out_dir, path)
+        path = os.path.abspath(os.path.expanduser(m.group(1).strip()))
         if path in seen or not os.path.exists(path):
             continue
         seen.add(path)

@@ -94,3 +94,20 @@ def test_report_verify_по_английски(tmp_path, capsys, monkeypatch):
     assert "COVERAGE" in text and "CLAIM AUDIT" in text and "NEVER_OPENED" in text
     assert "FRAME_NOT_FOUND" in text and "IN_COVERAGE_GAP" in text
     assert not CYR.search(text), text
+
+
+def test_заметка_и_нет_ffmpeg_по_английски(tmp_path, capsys, monkeypatch):
+    out = _index(tmp_path)
+    monkeypatch.setenv("FRAMEPROOF_LANG", "en")
+    main(["caption", "f0000", "a pricing table", "--out", str(out)])
+    main(["search", "pricing", "--out", str(out)])
+    text = capsys.readouterr().out.replace(str(tmp_path), "<tmp>")
+    assert "note (agent note)" in text
+    assert not CYR.search(text), text
+
+    from frameproof.util import ToolMissing, which
+
+    monkeypatch.setenv("PATH", str(tmp_path / "nobin"))
+    with pytest.raises(ToolMissing) as err:
+        which("ffprobe")
+    assert not CYR.search(str(err.value)), str(err.value)

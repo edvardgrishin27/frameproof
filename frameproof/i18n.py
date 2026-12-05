@@ -47,7 +47,24 @@ def lang() -> str:
     mac = _mac_locale()
     if mac:
         return "ru" if mac.lower().startswith("ru") else "en"
+    if _windows_ui_is_russian():
+        return "ru"
     return "en"
+
+
+def _windows_ui_is_russian() -> bool:
+    """Язык интерфейса Windows: в консоли Windows переменной LANG обычно нет."""
+    import sys
+
+    if not sys.platform.startswith("win"):
+        return False
+    try:
+        import ctypes
+
+        langid = ctypes.windll.kernel32.GetUserDefaultUILanguage()  # type: ignore[attr-defined]
+    except (AttributeError, OSError):
+        return False
+    return (int(langid) & 0x3FF) == 0x19  # LANG_RUSSIAN
 
 
 _mac_cache: list[str | None] = []

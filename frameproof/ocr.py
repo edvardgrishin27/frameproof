@@ -140,7 +140,7 @@ def _build(cache_dir: str, errors: list[str] | None = None) -> str | None:
             os.replace(binary + ".part", binary)
         if proc.returncode != 0 or not os.path.exists(binary):
             if errors is not None:
-                errors.append("swiftc не собрал распознаватель: "
+                errors.append(L("swiftc не собрал распознаватель: ", "swiftc did not build the recognizer: ")
                               + (proc.stderr or "").strip()[-300:])
             return None
     return binary
@@ -168,20 +168,23 @@ def recognize(paths: list[str], *, cache_dir: str, command: str | None = None,
         # Без text=True: декодируем сами, иначе на Windows ответ читается системной
         # ANSI и UTF-8 молча превращается в кашу.
         try:
-            proc = subprocess.run([*argv, *chunk], capture_output=True, timeout=OCR_TIMEOUT)
+            proc = subprocess.run([*argv, *chunk], capture_output=True, timeout=OCR_TIMEOUT,
+                                  stdin=subprocess.DEVNULL)
         except subprocess.TimeoutExpired:
             if errors is not None:
-                errors.append(f"партия из {len(chunk)} кадров не уложилась в {OCR_TIMEOUT} с")
+                errors.append(L(f"партия из {len(chunk)} кадров не уложилась в {OCR_TIMEOUT} с",
+                                f"a batch of {len(chunk)} frames took more than {OCR_TIMEOUT} s"))
             continue
         except OSError as exc:
             if errors is not None:
-                errors.append(f"не запустился: {exc}")
+                errors.append(L(f"не запустился: {exc}", f"did not start: {exc}"))
             continue
         if proc.returncode != 0:
             # Раньше партия молча пропускалась, и 60 кадров оставались без текста.
             if errors is not None:
                 tail = _decode(proc.stderr or b"").strip()[-300:]
-                errors.append(f"партия из {len(chunk)} кадров: код {proc.returncode}"
+                errors.append(L(f"партия из {len(chunk)} кадров: код {proc.returncode}",
+                                f"a batch of {len(chunk)} frames: exit code {proc.returncode}")
                               + (f", {tail}" if tail else ""))
             continue
         for line in _decode(proc.stdout).splitlines():

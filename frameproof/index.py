@@ -44,7 +44,7 @@ class Hit:
 
     def line(self) -> str:
         # Заметка — слова агента о кадре, а не доказательство. Помечаем это прямо.
-        kind = "note (заметка агента)" if self.kind == "note" else self.kind
+        kind = L("note (заметка агента)", "note (agent note)") if self.kind == "note" else self.kind
         return f"[{tc_short(self.t)} / {self.ref}] {kind}: {self.text}"
 
 

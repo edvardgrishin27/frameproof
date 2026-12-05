@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import math
+from .i18n import L
 
 PATCH = 28
 
@@ -30,7 +31,7 @@ DEFAULT_FRAMES_PER_CALL = 8
 def image_tokens(width: int, height: int) -> int:
     """Стоимость одного изображения в визуальных токенах."""
     if width <= 0 or height <= 0:
-        raise ValueError("размеры изображения должны быть положительными")
+        raise ValueError(L("размеры изображения должны быть положительными", "image dimensions must be positive"))
     return math.ceil(width / PATCH) * math.ceil(height / PATCH)
 
 
@@ -57,7 +58,7 @@ def effective_tokens(width: int, height: int, *, highres: bool = False) -> int:
 def scaled_height(src_w: int, src_h: int, dst_w: int) -> int:
     """Высота при ресайзе по ширине, чётная (требование yuv420p-кодеков)."""
     if src_w <= 0:
-        raise ValueError("исходная ширина должна быть положительной")
+        raise ValueError(L("исходная ширина должна быть положительной", "the source width must be positive"))
     h = round(src_h * dst_w / src_w)
     return max(2, h - (h % 2))
 
