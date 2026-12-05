@@ -209,8 +209,8 @@ Other agents that read the skill format (Cursor, Copilot):
 - The default mode is not fast. On a 38-minute video, frame selection and extraction took
   46 seconds, without download, transcription and OCR. The `--fast` flag decreases this to
   seconds, but you get fewer frames.
-- The program output is in English or Russian: it follows the system language, or use
-  `--ui-lang en` or `FRAMEPROOF_LANG=en`.
+- The program output is in English or Russian. It uses the system language. To set English,
+  use `--ui-lang en` or `FRAMEPROOF_LANG=en`.
 
 ## More information
 

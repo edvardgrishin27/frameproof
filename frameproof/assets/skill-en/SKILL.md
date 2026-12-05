@@ -11,7 +11,7 @@ allowed-tools: Bash(frameproof:*) Bash(python3 -m frameproof:*) Read Grep Glob
 **Never say what was on the screen if you did not see the frame.**
 
 The index report shows the coverage. If the report names a stretch with no frame
-("БЕЗ КАДРА" / "no frame"), say so directly: "there is no frame here; from the audio: ...".
+("NO FRAME", or "БЕЗ КАДРА" in Russian output), say so directly: "there is no frame here; from the audio: ...".
 A guess given as an observation makes the whole answer worthless.
 
 **Each claim about the screen gets a tag `[MM:SS / fNNNN]`.** `frameproof verify` checks

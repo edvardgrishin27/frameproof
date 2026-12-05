@@ -332,7 +332,7 @@ and logs them like the CLI), `frameproof_caption`, `frameproof_verify` (takes th
 or a file path).
 
 **Output language.** The program writes in English or Russian: the `--ui-lang ru|en` flag,
-the `FRAMEPROOF_LANG` variable, else the system language (on macOS, apps started from the
+the `FRAMEPROOF_LANG` variable. If you set neither, the program uses the system language (on macOS, apps started from the
 Dock use the language from the system settings). `--lang` of `index` is the speech
 transcription language, not the UI language. The skill is installed in the same language.
 
