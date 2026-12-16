@@ -93,7 +93,7 @@ En claude-video puedes activar a mano el modo `efficient` con un `--max-frames` 
 `--no-dedup`. En los tres vídeos eso da huecos más cortos que FrameProof, pero tienes que conocer
 esos tres ajustes, y en la charla produjo 107.523 fotogramas.
 
-Medimos la versión 0.8.0; la selección de fotogramas es la misma en la 0.9.1.
+Medimos la versión 0.8.0; la selección de fotogramas es la misma en la 0.9.2.
 La prueba completa, las versiones y los comandos para repetirla están en
 [bench/RESULTS.md](bench/RESULTS.md) (en ruso).
 
@@ -104,7 +104,7 @@ La prueba completa, las versiones y los comandos para repetirla están en
 | Claude Code 2.1 | skill, agente revisor, MCP | MCP: los fotogramas llegan como imágenes, la respuesta pasó `verify` |
 | Codex 0.153 | skill, agente revisor, MCP | MCP: índice, búsqueda, fotogramas como imágenes, `verify`; el revisor se ejecutó como subagente, abrió él mismo los fotogramas y refutó una afirmación falsa |
 | Antigravity 2.37 | skill, agente revisor, MCP | en la CLI 1.5 (`agy -p`) mediante MCP: índice, búsqueda, fotogramas, `verify`; el revisor refutó una afirmación falsa a partir del fotograma |
-| DeepSeek Harness 0.2 | skill (compartida con Codex), MCP | la skill y MCP funcionan; los modelos de DeepSeek no ven imágenes, así que la respuesta usa el texto de la pantalla, y el agente lo indica |
+| DeepSeek Harness 0.3 | skill (compartida con Codex), MCP | en la aplicación con el modelo V4.1 Flash: índice, fotogramas como imágenes, `verify`; V4 Pro no ve imágenes, así que responde con la voz y el texto de la pantalla |
 
 El servidor MCP sirve para entornos donde el agente no puede abrir un archivo de imagen por sí
 mismo: la herramienta `frameproof_frames` devuelve el fotograma dentro del resultado. Para
@@ -130,7 +130,7 @@ permiso por sí sola.
 Comparación a fecha de 2026-12-05. 🔬 significa «lo medimos nosotros». Un enlace [doc] lleva al
 README del autor en el commit que revisamos.
 
-| | FrameProof 0.9.1 | claude-video 0.3.2 | claude-real-video 0.10.8 |
+| | FrameProof 0.9.2 | claude-video 0.3.2 | claude-real-video 0.10.8 |
 |---|---|---|---|
 | Cómo elige los fotogramas por defecto | en cada cambio claro de la pantalla, y al menos cada 15 s | en los cambios de escena, hasta 100 fotogramas [doc](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md#detail-and-focus) | en los cambios de escena, sin duplicados [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
 | Tramo más largo sin fotograma, screencast de 38:32 | 🔬 0:14 | 🔬 20:51 | 🔬 2:23 |

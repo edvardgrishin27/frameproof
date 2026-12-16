@@ -357,9 +357,11 @@ transcription language, not the UI language. The skill is installed in the same 
 - Antigravity CLI 1.5.25: through MCP, built the index of a local file, searched, opened
   frames as images, `verify` with no failures. The `frameproof-adversary` reviewer opened the
   frames with `read_file`, confirmed the correct claim and refuted the false one.
-- DeepSeek Harness 0.2.2-rc.3: the skill and MCP loaded. DeepSeek models in this version
-  declare no image input, so the agent answers from the screen text and warns about it; a
-  pixel-level second look is not possible there.
+- DeepSeek Harness 0.3.0-rc.2 (app, tested 2026-12-16, model V4.1 Flash): through MCP, built
+  the index of a video with no text, opened two frames as images, named the shapes, their
+  number and colors correctly, `verify` with no failures. The V4 Pro model declares no image
+  input: with it, the agent answers from speech and screen text. The second look on frames
+  with V4.1 Flash is not tested.
 - Codex 0.153.4 (`codex exec`, model gpt-6-astra): through MCP, built the index of a local
   file, searched, got the frames as images; both answers were correct, `verify` with no
   failures. Through the skill and the CLI, the answer was also correct and passed `verify`,

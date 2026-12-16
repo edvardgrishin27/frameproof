@@ -1,6 +1,6 @@
-[🇷🇺 Русский](https://github.com/edvardgrishin27/frameproof/blob/v0.9.1/README.md) · 🇬🇧 English · [🇨🇳 中文](https://github.com/edvardgrishin27/frameproof/blob/v0.9.1/README.zh.md) · [🇪🇸 Español](https://github.com/edvardgrishin27/frameproof/blob/v0.9.1/README.es.md)
+[🇷🇺 Русский](https://github.com/edvardgrishin27/frameproof/blob/v0.9.2/README.md) · 🇬🇧 English · [🇨🇳 中文](https://github.com/edvardgrishin27/frameproof/blob/v0.9.2/README.zh.md) · [🇪🇸 Español](https://github.com/edvardgrishin27/frameproof/blob/v0.9.2/README.es.md)
 
-![FrameProof: on a 38:32 screencast, claude-video in its default mode has 20:51 with no frame, FrameProof has at most 0:14](https://raw.githubusercontent.com/edvardgrishin27/frameproof/v0.9.1/docs/og.en.png)
+![FrameProof: on a 38:32 screencast, claude-video in its default mode has 20:51 with no frame, FrameProof has at most 0:14](https://raw.githubusercontent.com/edvardgrishin27/frameproof/v0.9.2/docs/og.en.png)
 
 # FrameProof
 
@@ -11,7 +11,7 @@ every 15 seconds, and you can check each frame reference in its answer with one 
 [![tests](https://github.com/edvardgrishin27/frameproof/actions/workflows/ci.yml/badge.svg)](https://github.com/edvardgrishin27/frameproof/actions/workflows/ci.yml)
 [![python](https://img.shields.io/badge/python-3.10%2B-3776ab)](#install)
 [![API keys](https://img.shields.io/badge/API%20keys-none-555555)](#limits)
-[![license](https://img.shields.io/badge/license-MIT-97ca00)](https://github.com/edvardgrishin27/frameproof/blob/v0.9.1/LICENSE)
+[![license](https://img.shields.io/badge/license-MIT-97ca00)](https://github.com/edvardgrishin27/frameproof/blob/v0.9.2/LICENSE)
 
 YouTube · Loom · Kinescope · Zoom recording · local mp4 · Claude Code · Codex · Antigravity · DeepSeek Harness
 
@@ -36,7 +36,7 @@ You need Python 3.10 or newer and `ffmpeg`. To check your system, run `frameproo
 > gaps. It also makes the agent refer to a specific frame. You open the reference and see
 > if the agent is correct.
 
-![Five steps in a terminal: coverage report, search, frames, the agent's answer, answer check](https://raw.githubusercontent.com/edvardgrishin27/frameproof/v0.9.1/docs/demo.en.gif)
+![Five steps in a terminal: coverage report, search, frames, the agent's answer, answer check](https://raw.githubusercontent.com/edvardgrishin27/frameproof/v0.9.2/docs/demo.en.gif)
 
 <sub>Real FrameProof output on an 8:51 video. The agent's answer is a sample: it has 2 broken references and 1 frame that the agent did not open.</sub>
 
@@ -77,7 +77,7 @@ We tested three tools on three videos on 5 December 2026. A gap means that no fr
 taken in that time. If the screen did not change, the agent lost nothing. If the screen
 changed, the agent does not see the change. The benchmark does not show which case occurred.
 
-![Frame coverage on three videos: FrameProof, claude-video and claude-real-video](https://raw.githubusercontent.com/edvardgrishin27/frameproof/v0.9.1/docs/coverage.en.png)
+![Frame coverage on three videos: FrameProof, claude-video and claude-real-video](https://raw.githubusercontent.com/edvardgrishin27/frameproof/v0.9.2/docs/coverage.en.png)
 
 | Video | claude-video 0.3.2 | claude-real-video 0.10.8 | FrameProof 0.8.0 |
 |---|---|---|---|
@@ -94,9 +94,9 @@ In claude-video, you can manually set the `efficient` mode with a large `--max-f
 `--no-dedup`. On all three videos, this gives shorter gaps than FrameProof. But you must know
 these three settings, and on the talk it gave 107,523 frames.
 
-We measured version 0.8.0. Frame selection is the same in 0.9.1. For the full benchmark, the
+We measured version 0.8.0. Frame selection is the same in 0.9.2. For the full benchmark, the
 versions and the commands to repeat it, see
-[bench/RESULTS.md](https://github.com/edvardgrishin27/frameproof/blob/v0.9.1/bench/RESULTS.md).
+[bench/RESULTS.md](https://github.com/edvardgrishin27/frameproof/blob/v0.9.2/bench/RESULTS.md).
 
 ## Where it works
 
@@ -105,7 +105,7 @@ versions and the commands to repeat it, see
 | Claude Code 2.1 | skill, reviewer agent, MCP | MCP: frames arrive as images, the answer passed `verify` |
 | Codex 0.153 | skill, reviewer agent, MCP | MCP: index, search, frames as images, `verify`; the reviewer ran as a subagent, opened the frames itself and refuted a false claim |
 | Antigravity 2.37 | skill, reviewer agent, MCP | in CLI 1.5 (`agy -p`) through MCP: index, search, frames, `verify`; the reviewer refuted a false claim from the frame |
-| DeepSeek Harness 0.2 | skill (shared with Codex), MCP | the skill and MCP work; DeepSeek models cannot view images, so the answer uses the screen text, and the agent says so |
+| DeepSeek Harness 0.3 | skill (shared with Codex), MCP | in the app with the V4.1 Flash model: index, frames as images, `verify`; V4 Pro cannot view images, so it answers from speech and screen text |
 
 The MCP server is for hosts where the agent cannot open an image file itself: the
 `frameproof_frames` tool returns the frame in the tool result. To start it manually:
@@ -117,7 +117,7 @@ for permission itself.
 
 ## How it works
 
-![How FrameProof works: video, index, search, frame, check](https://raw.githubusercontent.com/edvardgrishin27/frameproof/v0.9.1/docs/how.en.png)
+![How FrameProof works: video, index, search, frame, check](https://raw.githubusercontent.com/edvardgrishin27/frameproof/v0.9.2/docs/how.en.png)
 
 1. **Index.** `frameproof index` takes frames and gets the subtitles or makes a local
    transcript. It can also read the text on the screen (OCR). It sends no images to the agent.
@@ -131,7 +131,7 @@ for permission itself.
 Comparison as of 2026-12-05. 🔬 means "we measured it". A [doc] link goes to the author's
 README at the commit we checked.
 
-| | FrameProof 0.9.1 | claude-video 0.3.2 | claude-real-video 0.10.8 |
+| | FrameProof 0.9.2 | claude-video 0.3.2 | claude-real-video 0.10.8 |
 |---|---|---|---|
 | How it selects frames by default | at each clear change on the screen, and at least every 15 s | at scene changes, up to 100 frames [doc](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md#detail-and-focus) | at scene changes, without duplicates [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
 | Longest stretch with no frame, 38:32 screencast | 🔬 0:14 | 🔬 20:51 | 🔬 2:23 |
@@ -149,7 +149,7 @@ must upload the video and use an API key.
 
 ## Check an answer
 
-![frameproof verify on an 8:51 video: three tags match, one has an incorrect time, one frame is not in the index, one frame the agent did not open](https://raw.githubusercontent.com/edvardgrishin27/frameproof/v0.9.1/docs/verify.en.png)
+![frameproof verify on an 8:51 video: three tags match, one has an incorrect time, one frame is not in the index, one frame the agent did not open](https://raw.githubusercontent.com/edvardgrishin27/frameproof/v0.9.2/docs/verify.en.png)
 
 ```bash
 frameproof verify answer.md --out ~/.frameproof/<index folder>
@@ -214,11 +214,11 @@ Other agents that read the skill format (Cursor, Copilot):
 
 ## More information
 
-- [Full reference](https://github.com/edvardgrishin27/frameproof/blob/v0.9.1/docs/reference.en.md):
+- [Full reference](https://github.com/edvardgrishin27/frameproof/blob/v0.9.2/docs/reference.en.md):
   flags, all `verify` codes, Kinescope, Windows and Linux.
-- [What we promise and how to check it](https://github.com/edvardgrishin27/frameproof/blob/v0.9.1/CLAIMS.md).
-- [Benchmark against other tools](https://github.com/edvardgrishin27/frameproof/blob/v0.9.1/bench/RESULTS.md).
+- [What we promise and how to check it](https://github.com/edvardgrishin27/frameproof/blob/v0.9.2/CLAIMS.md).
+- [Benchmark against other tools](https://github.com/edvardgrishin27/frameproof/blob/v0.9.2/bench/RESULTS.md).
 
 ## License
 
-[MIT](https://github.com/edvardgrishin27/frameproof/blob/v0.9.1/LICENSE). Author: Edvard Grishin.
+[MIT](https://github.com/edvardgrishin27/frameproof/blob/v0.9.2/LICENSE). Author: Edvard Grishin.

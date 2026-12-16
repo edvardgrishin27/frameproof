@@ -67,7 +67,7 @@ claude-video 默认在场景切换时取帧。录屏视频里场景几乎不变�
 
 三个工具都使用默认模式、同一个文件，在 Apple M5 Pro 上运行。在剪辑过的视频上，claude-real-video 的空档比 FrameProof 短，但它用的帧数是 FrameProof 的 8 倍。使用它的 README 为录屏推荐的 `--text-anchors` 参数后，它在录屏上的空档缩短到 1:39。在 claude-video 中，可以手动设置 `efficient` 模式，并配合较大的 `--max-frames` 和 `--no-dedup`。这样在三段视频上的空档都比 FrameProof 短，但你得知道这三个设置，而且在演讲视频上它取了 107,523 帧。
 
-测试使用的是 0.8.0 版本，0.9.1 的取帧方式与它相同。完整测试、版本信息和复现命令见 [bench/RESULTS.md](bench/RESULTS.md)（俄文）。
+测试使用的是 0.8.0 版本，0.9.2 的取帧方式与它相同。完整测试、版本信息和复现命令见 [bench/RESULTS.md](bench/RESULTS.md)（俄文）。
 
 ## 支持的环境
 
@@ -76,7 +76,7 @@ claude-video 默认在场景切换时取帧。录屏视频里场景几乎不变�
 | Claude Code 2.1 | 技能、审查智能体、MCP | MCP：画面以图片形式返回，回答通过 `verify` |
 | Codex 0.153 | 技能、审查智能体、MCP | MCP：索引、搜索、以图片形式取帧、`verify`；审查智能体作为子智能体运行，自己打开画面并推翻了一条错误说法 |
 | Antigravity 2.37 | 技能、审查智能体、MCP | 在 CLI 1.5（`agy -p`）中通过 MCP：索引、搜索、取帧、`verify`；审查智能体根据画面推翻了一条错误说法 |
-| DeepSeek Harness 0.2 | 技能（与 Codex 共用）、MCP | 技能和 MCP 可用；DeepSeek 模型看不了图片，所以回答依据屏幕文字，智能体也会说明这一点 |
+| DeepSeek Harness 0.3 | 技能（与 Codex 共用）、MCP | 在应用中使用 V4.1 Flash 模型：建立索引、以图片形式查看帧、`verify`；V4 Pro 看不了图片，所以依据语音和屏幕文字回答 |
 
 MCP 服务器用于智能体自己无法打开图片文件的环境：`frameproof_frames` 工具会把画面直接放在工具结果里返回。手动启动：`frameproof mcp`。
 
@@ -95,7 +95,7 @@ MCP 服务器用于智能体自己无法打开图片文件的环境：`frameproo
 
 对比时间为 2026-12-05。🔬 表示“我们实测过”。[doc] 链接指向作者 README 中我们核对过的那次提交。
 
-| | FrameProof 0.9.1 | claude-video 0.3.2 | claude-real-video 0.10.8 |
+| | FrameProof 0.9.2 | claude-video 0.3.2 | claude-real-video 0.10.8 |
 |---|---|---|---|
 | 默认如何取帧 | 画面每次明显变化时取帧，且至少每 15 秒一帧 | 场景切换时取帧，最多 100 帧 [doc](https://github.com/bradautomates/claude-video/blob/03ceb42/README.md#detail-and-focus) | 场景切换时取帧，去除重复 [doc](https://github.com/HUANGCHIHHUNGLeo/claude-real-video/blob/25f4bd0/README.md) |
 | 最长无画面片段，38:32 录屏 | 🔬 0:14 | 🔬 20:51 | 🔬 2:23 |
